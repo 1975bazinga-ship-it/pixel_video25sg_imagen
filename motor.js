@@ -30,6 +30,12 @@
     frames: [],
     currentFrameIndex: 0,
 
+    // Controle de Resolução da Tela e Posição/Escala da Mídia (Personagem/Vídeo)
+    customCanvas: { active: false, width: 740, height: 480 },
+    mediaPos: { x: 0, y: 0, scale: 1 },
+    draggingMedia: false,
+    moveMediaMode: false,
+
     bloco: 2,
     paletteKey: "original",
     estiloKey: "quadrado_media",
@@ -119,20 +125,62 @@
     hex.forEach(c => { const d = document.createElement("div"); d.style.background = c; palettePreview.appendChild(d); });
   }
 
-  // FUNÇÃO QUE ATUALIZA O TAMANHO DO CANVAS
+  // FUNÇÃO QUE ATUALIZA O TAMANHO DO CANVAS (Respeita a resolução personalizada se ativa)
   function setCanvasSize(w, h) {
-    const maxDim = 960;
-    let nw = w || 480, nh = h || 320;
+    const maxDim = 1280;
+    let nw = state.customCanvas.active ? state.customCanvas.width : (w || 480);
+    let nh = state.customCanvas.active ? state.customCanvas.height : (h || 320);
+
     if (nw > maxDim || nh > maxDim) {
-      const r = Math.min(maxDim/nw, maxDim/nh);
-      nw = Math.round(nw*r); nh = Math.round(nh*r);
+      const r = Math.min(maxDim / nw, maxDim / nh);
+      nw = Math.round(nw * r);
+      nh = Math.round(nh * r);
     }
     if (mainCanvas.width !== nw || mainCanvas.height !== nh) {
       mainCanvas.width = nw; mainCanvas.height = nh;
       offCanvas.width = nw; offCanvas.height = nh;
     }
+
+    const inpW = document.getElementById("stageWidthInput");
+    const inpH = document.getElementById("stageHeightInput");
+    if (inpW && !state.customCanvas.active) inpW.value = nw;
+    if (inpH && !state.customCanvas.active) inpH.value = nh;
+
     aplicarZoom(rangeZoom.value);
   }
+
+  // Função auxiliar que desenha a mídia no tamanho original dela + posição (x, y) + escala
+  function drawMediaTransformed(targetCtx, source, srcW, srcH, canvasScale = 1) {
+    targetCtx.clearRect(0, 0, targetCtx.canvas.width, targetCtx.canvas.height);
+    targetCtx.imageSmoothingEnabled = false;
+    const dw = srcW * state.mediaPos.scale * canvasScale;
+    const dh = srcH * state.mediaPos.scale * canvasScale;
+    const dx = state.mediaPos.x * canvasScale;
+    const dy = state.mediaPos.y * canvasScale;
+    targetCtx.drawImage(source, Math.round(dx), Math.round(dy), Math.round(dw), Math.round(dh));
+  }
+
+  function syncMediaPosUI() {
+    const inpX = document.getElementById("inpMediaX");
+    const inpY = document.getElementById("inpMediaY");
+    if (inpX) inpX.value = state.mediaPos.x;
+    if (inpY) inpY.value = state.mediaPos.y;
+  }
+
+  function centerMediaOnStage() {
+    let mw = 320, mh = 320;
+    if (state.mediaType === "image" && state.currentImg) {
+      mw = state.currentImg.naturalWidth || state.currentImg.width;
+      mh = state.currentImg.naturalHeight || state.currentImg.height;
+    } else if (state.mediaType === "video" && videoEl.videoWidth > 0) {
+      mw = videoEl.videoWidth;
+      mh = videoEl.videoHeight;
+    }
+    state.mediaPos.x = Math.round((mainCanvas.width - mw * state.mediaPos.scale) / 2);
+    state.mediaPos.y = Math.round((mainCanvas.height - mh * state.mediaPos.scale) / 2);
+    syncMediaPosUI();
+  }
+
 
   // LÓGICA DO ZOOM CENTRALIZADO E SEGURO (Não trava o vídeo)
   let currentZoomLevel = 1;
@@ -147,7 +195,6 @@
     canvasWrapper.style.width = Math.max(canvasArea.clientWidth, rect.width + 80) + "px";
     canvasWrapper.style.height = Math.max(canvasArea.clientHeight, rect.height + 80) + "px";
     
-    // Se o vídeo estiver pausado e a imagem for atualizada, desenha um frame para não ficar em branco
     if (state.mediaType === "video" && videoEl.paused) {
       if (state.layersActive) renderLayersFrame();
       else renderRetroFrame();
@@ -189,9 +236,9 @@
     if (e.button !== 0 || state.activeEyedropper) return;
 
     const pos = getCanvasCoords(e);
-    const pad = 8; // Margem de tolerância para facilitar clicar no texto
+    const pad = 8;
 
-    // Verifica de trás para frente (Caixa 3 -> Caixa 1) se o clique atingiu algum texto ativo
+    // 1. Verifica se clicou em algum texto ativo para arrastar o texto
     for (let i = state.texts.length - 1; i >= 0; i--) {
       const txt = state.texts[i];
       if (!txt.active || !txt.content) continue;
@@ -213,11 +260,22 @@
         state.draggingTextIndex = i;
         state.dragOffset = { x: pos.x - txt.x, y: pos.y - txt.y };
         canvasArea.style.cursor = "move";
-        return; // Bloqueia o arrasto do fundo enquanto move o texto
+        return;
       }
     }
 
-    // Se não clicou em nenhum texto, inicia o arrasto normal da área de visualização
+    // 2. Se o botão "Mover Personagem" estiver ativo (ou segurando Shift), arrasta o personagem/vídeo
+    if (
+      (state.moveMediaMode || e.shiftKey) &&
+      (state.mediaType === "image" || state.mediaType === "video" || state.mediaType === "demo")
+    ) {
+      state.draggingMedia = true;
+      state.dragOffset = { x: pos.x - state.mediaPos.x, y: pos.y - state.mediaPos.y };
+      canvasArea.style.cursor = "move";
+      return;
+    }
+
+    // 3. Caso contrário, arrasta a área de visualização (Pan do Zoom)
     isDragging = true;
     canvasArea.style.cursor = "grabbing";
     startX = e.pageX - canvasArea.offsetLeft;
@@ -229,6 +287,7 @@
   window.addEventListener("mouseup", () => {
     isDragging = false;
     state.draggingTextIndex = null;
+    state.draggingMedia = false;
     canvasArea.style.cursor = "grab";
   });
 
@@ -248,7 +307,21 @@
       return;
     }
 
-    // 2. Movimento normal de arrastar a tela (Pan)
+    // 2. Movimento de arrastar o personagem/vídeo/sequência no cenário
+    if (state.draggingMedia) {
+      e.preventDefault();
+      const pos = getCanvasCoords(e);
+      state.mediaPos.x = Math.round(pos.x - state.dragOffset.x);
+      state.mediaPos.y = Math.round(pos.y - state.dragOffset.y);
+      syncMediaPosUI();
+
+      if (videoEl.paused || state.mediaType === "image" || state.mediaType === "demo") {
+        state.layersActive ? renderLayersFrame() : renderRetroFrame();
+      }
+      return;
+    }
+
+    // 3. Movimento normal de arrastar a tela (Pan)
     if (!isDragging) return;
     e.preventDefault();
     const x = e.pageX - canvasArea.offsetLeft;
@@ -290,7 +363,9 @@
     state.currentFrameIndex = Math.max(0, Math.min(state.frames.length - 1, idx));
     state.currentImg = state.frames[state.currentFrameIndex].img;
     state.mediaType = "image";
-    setCanvasSize(state.currentImg.naturalWidth || state.currentImg.width, state.currentImg.naturalHeight || state.currentImg.height);
+    if (!state.customCanvas.active) {
+      setCanvasSize(state.currentImg.naturalWidth || state.currentImg.width, state.currentImg.naturalHeight || state.currentImg.height);
+    }
     atualizarBarraFrames();
     statusBadge.textContent = `Frame ${state.currentFrameIndex + 1} / ${state.frames.length}: ${state.frames[state.currentFrameIndex].name}`;
     if (state.layersActive) renderLayersFrame();
@@ -935,18 +1010,142 @@
     targetCtx.drawImage(outCanvas, 0, 0);
   }
 
-    // SISTEMA DE PARALLAX 7 CAMADAS (MENU ABAIXO DO FOOTER + DESENHO NO FUNDO)
+  // SISTEMA DE PARALLAX 7 CAMADAS + CONTROLE DE RESOLUÇÃO DA TELA E POSIÇÃO DA MÍDIA
   function initParallaxControls() {
     const footer = document.querySelector("footer");
     if (!footer) return;
 
-    // Procura o container que você já colocou abaixo do footer ou cria um novo
+    // 1. Barra de Resolução da Tela e Posição/Escala do Personagem/Vídeo
+    let stageBar = document.getElementById("stageResolutionBar");
+    if (!stageBar) {
+      stageBar = document.createElement("section");
+      stageBar.id = "stageResolutionBar";
+      stageBar.style.cssText = "background:#18181b; border-top:1px solid #3f3f46; padding:6px 12px; color:#e4e4e7; font-size:12px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between;";
+      footer.insertAdjacentElement("afterend", stageBar);
+    }
+
+    stageBar.innerHTML = `
+      <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+        <span style="font-weight:bold; color:#38bdf8;">📐 Tela:</span>
+        <input type="number" id="stageWidthInput" value="${mainCanvas.width || 740}" min="64" max="1280" style="width:58px; background:#09090b; color:#fff; border:1px solid #3f3f46; border-radius:4px; padding:3px;" title="Largura da Tela">
+        <span>×</span>
+        <input type="number" id="stageHeightInput" value="${mainCanvas.height || 480}" min="64" max="1280" style="width:58px; background:#09090b; color:#fff; border:1px solid #3f3f46; border-radius:4px; padding:3px;" title="Altura da Tela">
+        <button id="btnApplyStageRes" style="background:#0284c7; color:#fff; border:none; border-radius:4px; padding:4px 8px; cursor:pointer; font-weight:bold;">Aplicar</button>
+        <button id="btnAutoStageRes" style="background:#27272a; color:#e4e4e7; border:1px solid #52525b; border-radius:4px; padding:4px 7px; cursor:pointer;" title="Voltar ao tamanho original da mídia">Auto</button>
+      </div>
+
+      <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+        <span style="font-weight:bold; color:#00ffcc;">🧍 Personagem/Vídeo:</span>
+        
+        <button id="btnToggleMoveMedia" style="background:#27272a; color:#fff; border:1px solid #52525b; border-radius:4px; padding:4px 8px; cursor:pointer; font-weight:bold;" title="Ativar para arrastar o personagem no canvas com o mouse">✋ Arrastar: OFF</button>
+        
+        <button id="btnCenterMedia" style="background:#0f766e; color:#fff; border:none; border-radius:4px; padding:4px 8px; cursor:pointer; font-weight:bold;" title="Centralizar personagem no meio da tela">🎯 Centro</button>
+
+        <div style="display:flex; align-items:center; gap:2px; background:#09090b; padding:2px 4px; border-radius:4px; border:1px solid #3f3f46;">
+          <button id="btnNudgeLeft" style="background:#27272a; color:#fff; border:none; border-radius:3px; padding:2px 6px; cursor:pointer;" title="Mover para Esquerda">⬅</button>
+          <button id="btnNudgeUp" style="background:#27272a; color:#fff; border:none; border-radius:3px; padding:2px 6px; cursor:pointer;" title="Mover para Cima">⬆</button>
+          <button id="btnNudgeDown" style="background:#27272a; color:#fff; border:none; border-radius:3px; padding:2px 6px; cursor:pointer;" title="Mover para Baixo">⬇</button>
+          <button id="btnNudgeRight" style="background:#27272a; color:#fff; border:none; border-radius:3px; padding:2px 6px; cursor:pointer;" title="Mover para Direita">➡</button>
+        </div>
+
+        <label style="display:flex; align-items:center; gap:3px;" title="Posição Horizontal (Esquerda/Direita)">
+          X: <input type="number" id="inpMediaX" value="${state.mediaPos.x}" step="5" style="width:54px; background:#09090b; color:#00ffcc; border:1px solid #3f3f46; border-radius:4px; padding:3px;">
+        </label>
+        <label style="display:flex; align-items:center; gap:3px;" title="Posição Vertical (Cima/Baixo)">
+          Y: <input type="number" id="inpMediaY" value="${state.mediaPos.y}" step="5" style="width:54px; background:#09090b; color:#00ffcc; border:1px solid #3f3f46; border-radius:4px; padding:3px;">
+        </label>
+
+        <label style="display:flex; align-items:center; gap:4px;">
+          Escala:
+          <input type="range" id="rangeMediaScale" min="10" max="400" value="100" style="width:75px;">
+          <strong id="lblMediaScale" style="min-width:34px;">100%</strong>
+        </label>
+      </div>
+    `;
+
+    const triggerRender = () => {
+      if (videoEl.paused || state.mediaType === "image" || state.mediaType === "demo") {
+        state.layersActive ? renderLayersFrame() : renderRetroFrame();
+      }
+    };
+
+    const btnMove = document.getElementById("btnToggleMoveMedia");
+    btnMove.addEventListener("click", () => {
+      state.moveMediaMode = !state.moveMediaMode;
+      btnMove.textContent = state.moveMediaMode ? "✋ Arrastar: ON" : "✋ Arrastar: OFF";
+      btnMove.style.background = state.moveMediaMode ? "#059669" : "#27272a";
+      btnMove.style.borderColor = state.moveMediaMode ? "#34d399" : "#52525b";
+      statusBadge.textContent = state.moveMediaMode
+        ? "✋ Modo Mover Personagem ATIVO: segure e arraste no canvas!"
+        : "🔍 Modo Mover Tela (Zoom/Pan) ativo";
+    });
+
+    document.getElementById("btnApplyStageRes").addEventListener("click", () => {
+      const w = parseInt(document.getElementById("stageWidthInput").value, 10) || 740;
+      const h = parseInt(document.getElementById("stageHeightInput").value, 10) || 480;
+      state.customCanvas.active = true;
+      state.customCanvas.width = w;
+      state.customCanvas.height = h;
+      setCanvasSize(w, h);
+      centerMediaOnStage();
+      statusBadge.textContent = `📐 Tela definida para ${mainCanvas.width}×${mainCanvas.height}px`;
+      triggerRender();
+    });
+
+    document.getElementById("btnAutoStageRes").addEventListener("click", () => {
+      state.customCanvas.active = false;
+      state.mediaPos = { x: 0, y: 0, scale: 1 };
+      document.getElementById("rangeMediaScale").value = 100;
+      document.getElementById("lblMediaScale").textContent = "100%";
+      syncMediaPosUI();
+      if (state.mediaType === "image" && state.currentImg) {
+        setCanvasSize(state.currentImg.naturalWidth || state.currentImg.width, state.currentImg.naturalHeight || state.currentImg.height);
+      } else if (state.mediaType === "video" && videoEl.videoWidth > 0) {
+        setCanvasSize(videoEl.videoWidth, videoEl.videoHeight);
+      } else {
+        setCanvasSize(480, 320);
+      }
+      triggerRender();
+    });
+
+    document.getElementById("btnCenterMedia").addEventListener("click", () => {
+      centerMediaOnStage();
+      triggerRender();
+    });
+
+    const nudgeMedia = (dx, dy) => {
+      state.mediaPos.x += dx;
+      state.mediaPos.y += dy;
+      syncMediaPosUI();
+      triggerRender();
+    };
+    document.getElementById("btnNudgeLeft").addEventListener("click", () => nudgeMedia(-10, 0));
+    document.getElementById("btnNudgeRight").addEventListener("click", () => nudgeMedia(10, 0));
+    document.getElementById("btnNudgeUp").addEventListener("click", () => nudgeMedia(0, -10));
+    document.getElementById("btnNudgeDown").addEventListener("click", () => nudgeMedia(0, 10));
+
+    document.getElementById("inpMediaX").addEventListener("input", (e) => {
+      state.mediaPos.x = parseInt(e.target.value, 10) || 0;
+      triggerRender();
+    });
+    document.getElementById("inpMediaY").addEventListener("input", (e) => {
+      state.mediaPos.y = parseInt(e.target.value, 10) || 0;
+      triggerRender();
+    });
+
+    document.getElementById("rangeMediaScale").addEventListener("input", (e) => {
+      const pct = parseInt(e.target.value, 10) || 100;
+      state.mediaPos.scale = pct / 100;
+      document.getElementById("lblMediaScale").textContent = `${pct}%`;
+      triggerRender();
+    });
+    // 2. Painel das 7 Camadas de Parallax logo abaixo da barra de resolução
     let panel = document.getElementById("parallaxPanel");
     if (!panel) {
       panel = document.createElement("section");
       panel.id = "parallaxPanel";
       panel.style.cssText = "background:#121216; border-top:1px solid #27272a; padding:8px 12px; color:#e4e4e7; font-size:12px;";
-      footer.insertAdjacentElement("afterend", panel);
+      stageBar.insertAdjacentElement("afterend", panel);
     }
 
     const updateCount = () => {
@@ -991,12 +1190,6 @@
       `;
       grid.appendChild(box);
 
-      const triggerRender = () => {
-        if (videoEl.paused || state.mediaType === "image" || state.mediaType === "demo") {
-          state.layersActive ? renderLayersFrame() : renderRetroFrame();
-        }
-      };
-
       const fileInp = document.getElementById(`plx_file_${idx}`);
       const openBtn = document.getElementById(`plx_btn_${idx}`);
 
@@ -1039,6 +1232,7 @@
     });
   }
 
+
   function drawParallaxBackground(targetCtx, w, h, customTime = null) {
     const t = customTime !== null ? customTime : (state.mediaType === "video" ? videoEl.currentTime : state.synthTime);
     targetCtx.save();
@@ -1074,9 +1268,13 @@
     const w = mainCanvas.width, h = mainCanvas.height;
 
     if (state.mediaType === "image" && state.currentImg) {
-      offCtx.clearRect(0,0,w,h); offCtx.drawImage(state.currentImg,0,0,w,h);
+      const iw = state.currentImg.naturalWidth || state.currentImg.width;
+      const ih = state.currentImg.naturalHeight || state.currentImg.height;
+      drawMediaTransformed(offCtx, state.currentImg, iw, ih, 1);
     } else if (state.mediaType === "video") {
-      if (videoEl.readyState >= 2) { offCtx.clearRect(0,0,w,h); offCtx.drawImage(videoEl,0,0,w,h); }
+      if (videoEl.readyState >= 2) {
+        drawMediaTransformed(offCtx, videoEl, videoEl.videoWidth || w, videoEl.videoHeight || h, 1);
+      }
       if (!isNaN(videoEl.duration) && videoEl.duration > 0) {
         document.getElementById("videoSeek").value = (videoEl.currentTime/videoEl.duration)*100;
         document.getElementById("videoTime").textContent = `${videoEl.currentTime.toFixed(1)}s / ${videoEl.duration.toFixed(1)}s`;
@@ -1120,8 +1318,12 @@
   }
 
   function renderRetroFrameFullRes() {
-    let W = (state.mediaType === "image" && state.currentImg) ? (state.currentImg.naturalWidth || state.currentImg.width) : (videoEl.videoWidth || mainCanvas.width);
-    let H = (state.mediaType === "image" && state.currentImg) ? (state.currentImg.naturalHeight || state.currentImg.height) : (videoEl.videoHeight || mainCanvas.height);
+    let W = mainCanvas.width;
+    let H = mainCanvas.height;
+    if (!state.customCanvas.active) {
+      W = (state.mediaType === "image" && state.currentImg) ? (state.currentImg.naturalWidth || state.currentImg.width) : (videoEl.videoWidth || mainCanvas.width);
+      H = (state.mediaType === "image" && state.currentImg) ? (state.currentImg.naturalHeight || state.currentImg.height) : (videoEl.videoHeight || mainCanvas.height);
+    }
 
     const fullCanvas = document.createElement("canvas");
     fullCanvas.width = W; fullCanvas.height = H;
@@ -1130,28 +1332,27 @@
     fullOffCanvas.width = W; fullOffCanvas.height = H;
     const fullOffCtx = fullOffCanvas.getContext("2d", { willReadFrequently: true });
 
+    const scaleFactor = W / mainCanvas.width;
+
     if (state.mediaType === "image" && state.currentImg) {
-      fullOffCtx.clearRect(0, 0, W, H); fullOffCtx.drawImage(state.currentImg, 0, 0, W, H);
+      const iw = state.currentImg.naturalWidth || state.currentImg.width;
+      const ih = state.currentImg.naturalHeight || state.currentImg.height;
+      drawMediaTransformed(fullOffCtx, state.currentImg, iw, ih, scaleFactor);
     } else if (state.mediaType === "video") {
-      fullOffCtx.clearRect(0, 0, W, H); fullOffCtx.drawImage(videoEl, 0, 0, W, H);
+      drawMediaTransformed(fullOffCtx, videoEl, videoEl.videoWidth || W, videoEl.videoHeight || H, scaleFactor);
     } else if (state.mediaType === "synth") {
       desenharAnimacaoTeste(fullOffCtx, W, H, state.synthTime);
     }
 
-    const scaleFactor = W / mainCanvas.width;
     const imgData = fullOffCtx.getImageData(0, 0, W, H).data;
 
     fullCtx.clearRect(0, 0, W, H);
-
-    // 0. Fundo Parallax em alta resolução
     drawParallaxBackground(fullCtx, W, H);
 
-    // 1. Desenha os textos configurados para ficarem ATRÁS em alta resolução
     state.texts
       .filter((t) => t.layerPos === "back")
       .forEach((t) => drawSingleText(fullCtx, t, W, H, scaleFactor));
 
-    // 2. Renderiza a mídia pixelizada em um canvas auxiliar para manter transparência (Chroma Key)
     const layerCanvas = document.createElement("canvas");
     layerCanvas.width = W;
     layerCanvas.height = H;
@@ -1164,7 +1365,6 @@
     );
     fullCtx.drawImage(layerCanvas, 0, 0);
 
-    // 3. Desenha os textos configurados para ficarem NA FRENTE em alta resolução
     state.texts
       .filter((t) => t.layerPos === "front")
       .forEach((t) => drawSingleText(fullCtx, t, W, H, scaleFactor));
@@ -1408,10 +1608,16 @@
   function renderLayersFrame() {
     const px = state.bloco;
     let srcW = 480, srcH = 320;
-    if (state.mediaType === "image" && state.currentImg) { srcW = state.currentImg.naturalWidth; srcH = state.currentImg.naturalHeight; }
-    else if (state.mediaType === "video" && videoEl.videoWidth > 0) { srcW = videoEl.videoWidth; srcH = videoEl.videoHeight; }
+    if (state.customCanvas.active) {
+      srcW = state.customCanvas.width;
+      srcH = state.customCanvas.height;
+    } else if (state.mediaType === "image" && state.currentImg) {
+      srcW = state.currentImg.naturalWidth; srcH = state.currentImg.naturalHeight;
+    } else if (state.mediaType === "video" && videoEl.videoWidth > 0) {
+      srcW = videoEl.videoWidth; srcH = videoEl.videoHeight;
+    }
 
-    const maxDim = 640;
+    const maxDim = 1280;
     if (srcW > maxDim || srcH > maxDim) {
       const r = Math.min(maxDim/srcW, maxDim/srcH);
       srcW = Math.round(srcW*r); srcH = Math.round(srcH*r);
@@ -1420,9 +1626,20 @@
     mainCanvas.width = srcW; mainCanvas.height = srcH;
     offCanvas.width = srcW; offCanvas.height = srcH;
     
-    if (state.mediaType === "demo" || state.mediaType === "none") { drawDemoCharacter(offCtx, srcW, srcH); }
-    else if (state.mediaType === "image" && state.currentImg) { offCtx.clearRect(0,0,srcW,srcH); offCtx.drawImage(state.currentImg,0,0,srcW,srcH); }
-    else if (state.mediaType === "video") { offCtx.clearRect(0,0,srcW,srcH); offCtx.drawImage(videoEl,0,0,srcW,srcH); }
+    if (state.mediaType === "demo" || state.mediaType === "none") {
+      offCtx.clearRect(0, 0, srcW, srcH);
+      offCtx.save();
+      offCtx.translate(state.mediaPos.x, state.mediaPos.y);
+      offCtx.scale(state.mediaPos.scale, state.mediaPos.scale);
+      drawDemoCharacter(offCtx, 320, 320);
+      offCtx.restore();
+    } else if (state.mediaType === "image" && state.currentImg) {
+      const iw = state.currentImg.naturalWidth || state.currentImg.width;
+      const ih = state.currentImg.naturalHeight || state.currentImg.height;
+      drawMediaTransformed(offCtx, state.currentImg, iw, ih, 1);
+    } else if (state.mediaType === "video") {
+      drawMediaTransformed(offCtx, videoEl, videoEl.videoWidth || srcW, videoEl.videoHeight || srcH, 1);
+    }
 
     const data = offCtx.getImageData(0, 0, srcW, srcH).data;
     const cols = Math.ceil(srcW / px), rows = Math.ceil(srcH / px);
@@ -2060,7 +2277,9 @@
             const frameTime = i / fps;
             gifCtx.clearRect(0, 0, gifCanvas.width, gifCanvas.height);
 
-			
+            // 0. Fundo Parallax de 7 camadas (com tempo sincronizado ao frame do GIF)
+            drawParallaxBackground(gifCtx, gifCanvas.width, gifCanvas.height, frameTime);
+
             // 1. Textos ATRÁS (com tempo da animação sincronizado)
             state.texts.filter(t => t.layerPos === "back").forEach(t => drawSingleText(gifCtx, t, gifCanvas.width, gifCanvas.height, 1, frameTime));
 
@@ -2071,19 +2290,31 @@
 
             if (state.frames.length > 1 && state.mediaType === "image") {
               state.currentFrameIndex = i; state.currentImg = state.frames[i].img;
-              if (state.layersActive) { renderLayersFrame(); layerCtx.drawImage(mainCanvas, 0, 0); }
-              else { offCtx.drawImage(state.currentImg, 0, 0, gifCanvas.width, gifCanvas.height); window.EstiloRenderer.renderizar(layerCtx, offCtx.getImageData(0,0,gifCanvas.width, gifCanvas.height).data, gifCanvas.width, gifCanvas.height, getGlobalOptions()); }
+              if (state.layersActive) { state.synthTime = frameTime; renderLayersFrame(); layerCtx.drawImage(mainCanvas, 0, 0); }
+              else {
+                const iw = state.currentImg.naturalWidth || state.currentImg.width;
+                const ih = state.currentImg.naturalHeight || state.currentImg.height;
+                drawMediaTransformed(offCtx, state.currentImg, iw, ih, 1);
+                window.EstiloRenderer.renderizar(layerCtx, offCtx.getImageData(0,0,gifCanvas.width, gifCanvas.height).data, gifCanvas.width, gifCanvas.height, getGlobalOptions());
+              }
             } else if (state.mediaType === "video" && videoDuration > 0) {
               await seekVideoGif(frameTime % videoDuration);
-              if (state.layersActive) { renderLayersFrame(); layerCtx.drawImage(mainCanvas, 0, 0); }
-              else { offCtx.drawImage(videoEl, 0, 0, gifCanvas.width, gifCanvas.height); window.EstiloRenderer.renderizar(layerCtx, offCtx.getImageData(0,0,gifCanvas.width, gifCanvas.height).data, gifCanvas.width, gifCanvas.height, getGlobalOptions()); }
+              if (state.layersActive) { state.synthTime = frameTime; renderLayersFrame(); layerCtx.drawImage(mainCanvas, 0, 0); }
+              else {
+                drawMediaTransformed(offCtx, videoEl, videoEl.videoWidth || gifCanvas.width, videoEl.videoHeight || gifCanvas.height, 1);
+                window.EstiloRenderer.renderizar(layerCtx, offCtx.getImageData(0,0,gifCanvas.width, gifCanvas.height).data, gifCanvas.width, gifCanvas.height, getGlobalOptions());
+              }
             } else if (state.mediaType === "synth") {
               desenharAnimacaoTeste(offCtx, gifCanvas.width, gifCanvas.height, frameTime);
               window.EstiloRenderer.renderizar(layerCtx, offCtx.getImageData(0,0,gifCanvas.width, gifCanvas.height).data, gifCanvas.width, gifCanvas.height, getGlobalOptions());
             } else {
-              if (state.layersActive) { renderLayersFrame(); layerCtx.drawImage(mainCanvas, 0, 0); }
+              if (state.layersActive) { state.synthTime = frameTime; renderLayersFrame(); layerCtx.drawImage(mainCanvas, 0, 0); }
               else {
-                if (state.mediaType === "image" && state.currentImg) offCtx.drawImage(state.currentImg, 0, 0, gifCanvas.width, gifCanvas.height);
+                if (state.mediaType === "image" && state.currentImg) {
+                  const iw = state.currentImg.naturalWidth || state.currentImg.width;
+                  const ih = state.currentImg.naturalHeight || state.currentImg.height;
+                  drawMediaTransformed(offCtx, state.currentImg, iw, ih, 1);
+                }
                 window.EstiloRenderer.renderizar(layerCtx, offCtx.getImageData(0,0,gifCanvas.width, gifCanvas.height).data, gifCanvas.width, gifCanvas.height, getGlobalOptions());
               }
             }
