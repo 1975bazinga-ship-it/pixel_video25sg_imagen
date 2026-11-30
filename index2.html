@@ -429,6 +429,7 @@
     frames = [createNewFrame(GRID_W, GRID_H)];
     timelines = [frames];
     timelineVisible = [true];
+	timelineOpacity =;
     activeTimeline = 0;
     currentFrame = 0;
     currentLayer = 0;
@@ -439,10 +440,28 @@
 
 
   function changeZoom(mult) {
-    zoomMultiplier = mult;
+    zoomMultiplier = Math.max(0.5, Math.min(4, Number(mult.toFixed(2))));
+    const sel = document.getElementById('zoomSelect');
+    if (sel) {
+      let opt = Array.from(sel.options).find(o => parseFloat(o.value) === zoomMultiplier);
+      if (!opt) {
+        opt = document.createElement('option');
+        opt.value = zoomMultiplier;
+        opt.text = zoomMultiplier + 'x';
+        sel.appendChild(opt);
+      }
+      sel.value = zoomMultiplier;
+    }
     updateCanvasDimensions();
     drawCanvas();
   }
+
+  document.querySelector('.canvas-container').addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const step = e.deltaY < 0 ? 0.25 : -0.25;
+    changeZoom(zoomMultiplier + step);
+  }, { passive: false });
+
 
   function toggleMirror(axis) {
     if (axis === 'x') { mirrorX = !mirrorX; document.getElementById('mirrorXBtn').classList.toggle('active', mirrorX); }
@@ -551,7 +570,8 @@
     // 2. Camadas atuais
     timelines.forEach((tl, tlIdx) => {
       if (timelineVisible[tlIdx] !== false && tl[currentFrame]) {
-        renderLayersToCtx(ctx, tl[currentFrame], pW, pH, 1);
+        const op = timelineOpacity[tlIdx] !== undefined ? timelineOpacity[tlIdx] : 1;
+        renderLayersToCtx(ctx, tl[currentFrame], pW, pH, op);
       }
     });
 
@@ -872,6 +892,7 @@
   // --- FRAMES E MÚLTIPLAS LINHAS DO TEMPO ---
   let timelines = []; // Armazena cada linha do tempo independente
   let timelineVisible = []; // Armazena se cada linha está visível (true/false)
+  let timelineOpacity = []; // Armazena a opacidade (0 a 1) de cada linha
   let activeTimeline = 0;
 
   function renderFrames() {
@@ -879,7 +900,11 @@
     if (timelineVisible.length !== timelines.length) {
       timelineVisible = timelines.map((_, i) => timelineVisible[i] !== undefined ? timelineVisible[i] : true);
     }
+    if (timelineOpacity.length !== timelines.length) {
+      timelineOpacity = timelines.map((_, i) => timelineOpacity[i] !== undefined ? timelineOpacity[i] : 1);
+    }
     timelines[activeTimeline] = frames;
+
 
     const container = document.getElementById('timelinesContainer');
     container.innerHTML = '';
@@ -906,7 +931,38 @@
       };
       controls.appendChild(visBtn);
 
+      // Controle deslizante de Opacidade (10% a 100%)
+      const opWrap = document.createElement('div');
+      opWrap.style.cssText = 'display:flex; align-items:center; gap:3px; background:rgba(0,0,0,0.2); padding:2px 6px; border-radius:4px;';
+      opWrap.title = 'Opacidade desta linha do tempo';
+
+      const opSlider = document.createElement('input');
+      opSlider.type = 'range';
+      opSlider.min = '0.1';
+      opSlider.max = '1';
+      opSlider.step = '0.05';
+      opSlider.value = timelineOpacity[tlIdx] !== undefined ? timelineOpacity[tlIdx] : 1;
+      opSlider.style.cssText = 'width:52px; cursor:pointer; accent-color:var(--accent);';
+
+      const opLabel = document.createElement('span');
+      opLabel.style.cssText = 'font-size:10px; min-width:28px; text-align:right; font-family:monospace;';
+      opLabel.innerText = Math.round(opSlider.value * 100) + '%';
+
+      opSlider.oninput = (e) => {
+        const val = parseFloat(e.target.value);
+        timelineOpacity[tlIdx] = val;
+        opLabel.innerText = Math.round(val * 100) + '%';
+        drawCanvas();
+        if (!isPlaying) renderFrameToContext(currentFrame, pCtx, preview.width, preview.height);
+      };
+      opSlider.onchange = () => saveState();
+
+      opWrap.appendChild(opSlider);
+      opWrap.appendChild(opLabel);
+      controls.appendChild(opWrap);
+
       const delBtn = document.createElement('button');
+
       delBtn.className = 'danger';
       delBtn.innerText = '🗑️ Excluir Frame';
       delBtn.onclick = () => {
@@ -984,6 +1040,8 @@
     const newFrames = [createNewFrame(GRID_W, GRID_H)];
     timelines.push(newFrames);
     timelineVisible.push(true);
+    timelineOpacity.push(1);
+
     activeTimeline = timelines.length - 1;
     frames = newFrames;
     currentFrame = 0;
@@ -995,8 +1053,9 @@
   function removeTimelineRow(tlIdx) {
     if (timelines.length <= 1) return;
     commitSelection();
-    timelines.splice(tlIdx, 1);
-    timelineVisible.splice(tlIdx, 1);
+    timelines.push(newFrames);
+    timelineVisible.push(true);
+    timelineOpacity.push(1);
     activeTimeline = Math.max(0, Math.min(activeTimeline, timelines.length - 1));
     frames = timelines[activeTimeline];
     currentFrame = Math.min(currentFrame, frames.length - 1);
@@ -1033,7 +1092,8 @@
     targetCtx.clearRect(0, 0, width, height);
     timelines.forEach((tl, tlIdx) => {
       if (timelineVisible[tlIdx] !== false && tl[frameIndex]) {
-        renderLayersToCtx(targetCtx, tl[frameIndex], width / GRID_W, height / GRID_H, 1);
+        const op = timelineOpacity[tlIdx] !== undefined ? timelineOpacity[tlIdx] : 1;
+        renderLayersToCtx(targetCtx, tl[frameIndex], width / GRID_W, height / GRID_H, op);
       }
     });
   }
