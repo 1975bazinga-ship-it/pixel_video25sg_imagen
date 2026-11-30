@@ -92,8 +92,15 @@
   <link rel="icon" type="image/png" href="favicon.png">
 </head>
 <body>
+  <iframe id="framePixelEditor" src="index2.html" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; border:none; z-index:9998; background:#09090b;"></iframe>
+  <iframe id="framePixelEditor" src="index2.html" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; border:none; z-index:9998; background:#09090b;"></iframe>
+  <button id="btnVoltarPixelizador" onclick="document.getElementById('framePixelEditor').style.display='none'; this.style.display='none';" style="display:none; position:fixed; bottom:14px; right:16px; z-index:9999; background:#00ffcc; color:#09090b; border:2px solid #09090b; border-radius:8px; padding:8px 14px; font-weight:bold; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,0.7);">⬅ Voltar ao Pixelizador</button>
+
   <aside>
-    <h1>⚙ pixel art Super pixelizador Pro 2027</h1>
+    <div style="display:flex; gap:6px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-bottom:8px;">
+      <h1 style="margin:0; font-size:15px;">🕹️ pixel art Super pixelizador Pro 2027</h1>
+      <button id="tabPixelEditor" onclick="document.getElementById('framePixelEditor').style.display='block'; document.getElementById('btnVoltarPixelizador').style.display='block';" style="background:#00ffcc; color:#09090b; border:none; border-radius:5px; padding:4px 9px; font-size:11px; font-weight:bold; cursor:pointer;" title="Abrir Pixel Editor (index2.html)">✏️ Pixel Editor</button>
+    </div>
 
 	<div class="control-group" id="textControlsPanel">
   <h3>📝 Camadas de Texto (3 Caixas)</h3>
