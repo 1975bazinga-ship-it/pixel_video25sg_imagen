@@ -45,7 +45,7 @@
   .swatch { height: 26px; border-radius: 4px; cursor: pointer; border: 2px solid transparent; position: relative; }
   .swatch.selected { border-color: #fff; box-shadow: 0 0 0 1px #000; transform: scale(1.06); }
 
-  .canvas-container { flex: 1; background: rgba(0,0,0,0.25); border-radius: 8px; display: flex; align-items: center; justify-content: center; overflow: auto; position: relative; border: 1px solid var(--border); }
+  .canvas-container { flex: 1; background: rgba(0,0,0,0.25); border-radius: 8px; display: grid; place-items: safe center; overflow: auto; position: relative; border: 1px solid var(--border); padding: 24px; }
   canvas#mainCanvas {
     background-image: linear-gradient(45deg, var(--checker) 25%, transparent 25%), linear-gradient(-45deg, var(--checker) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, var(--checker) 75%), linear-gradient(-45deg, transparent 75%, var(--checker) 75%);
     background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
@@ -62,10 +62,12 @@
   .layer-blend { display: flex; align-items: center; justify-content: space-between; font-size: 11px; }
   .layer-blend select { padding: 2px 4px; font-size: 11px; }
 
-  .bottom-bar { height: 72px; background: var(--panel); border-radius: 8px; margin-top: 10px; padding: 8px 10px; display: flex; align-items: center; gap: 10px; overflow-x: auto; border: 1px solid var(--border); }
-  .frame-controls { display: flex; gap: 6px; padding-right: 10px; border-right: 1px solid var(--border); }
-  .frames-list { display: flex; gap: 6px; align-items: center; }
-  .frame-btn { min-width: 72px; height: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--btn); }
+  #timelinesContainer { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; margin-top: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; max-height: 185px; overflow: auto; }
+  .bottom-bar { min-height: 54px; background: rgba(0, 0, 0, 0.16); border-radius: 6px; padding: 6px 10px; display: flex; align-items: center; gap: 10px; border: 1px solid var(--border); width: max-content; min-width: 100%; box-sizing: border-box; flex-shrink: 0; }
+  .frame-controls { display: flex; align-items: center; gap: 6px; padding-right: 10px; border-right: 1px solid var(--border); flex-shrink: 0; }
+  .frame-controls button { white-space: nowrap; }
+  .frames-list { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+  .frame-btn { min-width: 72px; height: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--btn); white-space: nowrap; flex-shrink: 0; }
   .frame-btn.active { border: 2px solid var(--success); background: rgba(166, 227, 161, 0.2); }
   h4 { margin: 0 0 5px 0; font-size: 11px; text-transform: uppercase; opacity: 0.8; letter-spacing: 0.5px; }
 
@@ -215,7 +217,7 @@
     </div>
   </div>
 
-  <div id="timelinesContainer" style="display:flex; flex-direction:column; gap:6px; margin-top:10px; max-height:165px; overflow-y:auto;">
+  <div id="timelinesContainer">
     <div class="bottom-bar" style="margin-top:0;">
       <div class="frame-controls">
         <button class="danger" onclick="deleteFrame()">🗑️ Excluir Frame</button>
@@ -483,7 +485,7 @@
 
 
   function changeZoom(mult) {
-    zoomMultiplier = Math.max(0.5, Math.min(4, Number(mult.toFixed(2))));
+    zoomMultiplier = Math.max(0.5, Math.min(12, Number(mult.toFixed(2))));
     const sel = document.getElementById('zoomSelect');
     if (sel) {
       let opt = Array.from(sel.options).find(o => parseFloat(o.value) === zoomMultiplier);
@@ -501,8 +503,19 @@
 
   document.querySelector('.canvas-container').addEventListener('wheel', (e) => {
     e.preventDefault();
+    const container = e.currentTarget;
+    const rect = container.getBoundingClientRect();
+
+    // Guarda a proporção da posição atual antes do zoom
+    const ratioX = (container.scrollLeft + (e.clientX - rect.left)) / Math.max(1, container.scrollWidth);
+    const ratioY = (container.scrollTop + (e.clientY - rect.top)) / Math.max(1, container.scrollHeight);
+
     const step = e.deltaY < 0 ? 0.25 : -0.25;
     changeZoom(zoomMultiplier + step);
+
+    // Reposiciona a rolagem exatamente sobre o ponto onde o mouse está
+    container.scrollLeft = ratioX * container.scrollWidth - (e.clientX - rect.left);
+    container.scrollTop = ratioY * container.scrollHeight - (e.clientY - rect.top);
   }, { passive: false });
 
 
@@ -977,7 +990,30 @@
     };
   }
 
+  let isPanning = false;
+  let panStart = { x: 0, y: 0, scrollLeft: 0, scrollTop: 0 };
+
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
   canvas.addEventListener('mousedown', (e) => {
+    // Botão do meio (rolagem = 1): arrasta a área de visualização (Pan)
+    if (e.button === 1) {
+      e.preventDefault();
+      const container = document.querySelector('.canvas-container');
+      isPanning = true;
+      panStart = {
+        x: e.clientX,
+        y: e.clientY,
+        scrollLeft: container.scrollLeft,
+        scrollTop: container.scrollTop
+      };
+      canvas.style.cursor = 'grabbing';
+      return;
+    }
+
+    // Ignora qualquer botão que não seja o esquerdo (e.button === 0)
+    if (e.button !== 0) return;
+
     const { x, y } = getGridCoords(e);
     if (x < 0 || x >= GRID_W || y < 0 || y >= GRID_H) return;
     const activeLayer = frames[currentFrame][currentLayer];
@@ -1065,6 +1101,13 @@
   });
 
   canvas.addEventListener('mousemove', (e) => {
+    if (isPanning) {
+      const container = document.querySelector('.canvas-container');
+      container.scrollLeft = panStart.scrollLeft - (e.clientX - panStart.x);
+      container.scrollTop = panStart.scrollTop - (e.clientY - panStart.y);
+      return;
+    }
+
     const { x, y } = getGridCoords(e);
 
     // Atualiza o ícone do cursor ao passar sobre as alças da forma editável
@@ -1147,6 +1190,11 @@
   });
 
   window.addEventListener('mouseup', () => {
+    if (isPanning) {
+      isPanning = false;
+      canvas.style.cursor = 'crosshair';
+      return;
+    }
     if (!isDrawing) return;
     if (['line', 'rect', 'circle'].includes(currentTool)) {
       if (activeShape && activeShape.dragMode) {
