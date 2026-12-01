@@ -1359,7 +1359,7 @@
       const delBtn = document.createElement('button');
 
       delBtn.className = 'danger';
-      delBtn.innerText = '🗑️ Excluir Frame';
+      delBtn.innerText = '🗑️ 🫳🏿';
       delBtn.onclick = () => {
         switchTimeline(tlIdx);
         deleteFrame();
@@ -1367,7 +1367,7 @@
 
       const addBtn = document.createElement('button');
       addBtn.className = 'success';
-      addBtn.innerText = '➕ Novo Frame';
+      addBtn.innerText = '➕ 🫳🏿';
       addBtn.onclick = () => {
         switchTimeline(tlIdx);
         addFrame();
@@ -1378,14 +1378,14 @@
 
       if (tlIdx === 0) {
         const addTlBtn = document.createElement('button');
-        addTlBtn.innerText = '➕ Linha do Tempo';
+        addTlBtn.innerText = '➕ ⬇ 🎛';
         addTlBtn.title = 'Adicionar nova linha do tempo independente';
         addTlBtn.onclick = () => addTimelineRow();
         controls.appendChild(addTlBtn);
       } else {
         const delTlBtn = document.createElement('button');
         delTlBtn.className = 'danger';
-        delTlBtn.innerText = '✖ Linha';
+        delTlBtn.innerText = '✖ ⬇ 🎛';
         delTlBtn.title = 'Remover esta linha do tempo';
         delTlBtn.onclick = () => removeTimelineRow(tlIdx);
         controls.appendChild(delTlBtn);
