@@ -136,7 +136,10 @@
     <button class="success" onclick="exportSpritesheet()">📥 PNG Sheet</button>
     <button class="success" id="exportGifBtn" onclick="exportGIF()">🎬 Exportar GIF</button>
     <button class="success" id="exportZipBtn" onclick="exportZIP()">📦 Exportar ZIP</button>
+    <span class="sep">|</span>
+    <button onclick="document.getElementById('helpModal').style.display='flex'" title="Guia de ferramentas e atalhos">❓ Ajuda</button>
   </div>
+
   <div class="main-area">
     <div class="left-panel">
       <div>
@@ -162,9 +165,16 @@
           </select>
         </div>
 
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-top:6px; background:rgba(0,0,0,0.18); padding:5px 8px; border-radius:5px;">
+          <label style="font-size:11px; font-weight:600; display:flex; align-items:center; gap:5px; cursor:pointer;">
+            <input type="checkbox" id="shapeFillCheck" onchange="toggleShapeFill(this.checked)"> Preencher
+          </label>
+          <input type="color" id="shapeFillColor" value="#89b4fa" title="Cor do recheio interno" style="width:22px; height:22px;" onchange="if(activeShape){ activeShape.fillColor = this.value; drawCanvas(); }">
+        </div>
+
         <div id="selectionActions" style="display:none; gap:4px; margin-top:6px;">
           <button style="flex:1;" onclick="duplicateSelection()" title="Ctrl+D">📋 Duplicar</button>
-          <button class="success" style="flex:1;" onclick="commitSelection()" title="Enter">✅ Fixar</button>
+         <button class="success" style="flex:1;" onclick="commitSelection(); commitActiveShape();" title="Enter">✅ Fixar</button>
         </div>
       </div>
 
@@ -228,6 +238,27 @@
       </div>
     </div>
   </div>
+
+  <div class="modal-overlay" id="helpModal" onclick="if(event.target===this)this.style.display='none'">
+    <div class="modal" style="width:430px; max-height:85vh; overflow-y:auto;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="margin:0;">❓ Guia de Interação & Atalhos</h3>
+        <button onclick="document.getElementById('helpModal').style.display='none'">✖</button>
+      </div>
+      <div style="font-size:12px; line-height:1.5; display:flex; flex-direction:column; gap:8px;">
+        <div><strong>🟢 Quadrados Verdes (Quinas / Pontas):</strong><br>Encoste e arraste para esticar, redimensionar ou distorcer o vértice.</div>
+        <div><strong>🔵 Círculos Azuis (Meio dos Lados):</strong><br>Clique e arraste para <b>envergar (curvar)</b> o segmento.<br>Segure <b>Alt + Arrastar</b> para puxar um novo vértice pontiagudo (quina).</div>
+        <div><strong>🎨 Separar Borda e Recheio (Retângulo / Círculo):</strong><br>Com <b>Preencher</b> marcado, clique no <b>interior</b> da forma para arrastar apenas o recheio para fora da borda. Clique na <b>borda</b> (ou dê duplo clique) para mover tudo junto.</div>
+        <div><strong>✅ Fixar Forma / Seleção:</strong><br>Pressione <b>Enter</b> (ou clique em <b>✅ Fixar</b>) para converter na camada. Pressione <b>Esc / Delete</b> para cancelar.</div>
+        <div style="background:rgba(0,0,0,0.2); padding:8px; border-radius:6px;">
+          <strong>⌨️ Atalhos Rápidos:</strong><br>
+          <b>B</b> Lápis &nbsp;|&nbsp; <b>E</b> Borracha &nbsp;|&nbsp; <b>G</b> Balde &nbsp;|&nbsp; <b>I</b> Conta-gotas<br>
+          <b>L</b> Linha &nbsp;|&nbsp; <b>R</b> Retângulo &nbsp;|&nbsp; <b>C</b> Círculo &nbsp;|&nbsp; <b>M</b> Selecionar<br>
+          <b>Ctrl+Z</b> Desfazer &nbsp;|&nbsp; <b>Ctrl+Y</b> Refazer &nbsp;|&nbsp; <b>Scroll</b> Zoom
+        </div>
+      </div>
+    </div>
+  </div>
 <script>
   let GRID_W = 16;
   let GRID_H = 16;
@@ -253,6 +284,8 @@
   let isDraggingSel = false;
   let dragOffset = { x: 0, y: 0 };
   let tempSheetImg = null;
+  let activeShape = null; // { type, points: [{x, y}], curves: [{cx, cy}], dragMode, dragIndex, lastMouse }
+
 
   let frames = [];
   let currentFrame = 0;
@@ -347,8 +380,17 @@
     if (e.ctrlKey && key === 'z') { e.preventDefault(); undo(); return; }
     if (e.ctrlKey && key === 'y') { e.preventDefault(); redo(); return; }
     if (e.ctrlKey && key === 'd' && selection) { e.preventDefault(); duplicateSelection(); return; }
-    if (key === 'enter' && selection) { commitSelection(); return; }
-    if ((key === 'delete' || key === 'backspace') && selection) { selection = null; drawCanvas(); saveState(); return; }
+    if (key === 'enter') {
+      if (selection) commitSelection();
+      if (activeShape) commitActiveShape();
+      return;
+    }
+    if (key === 'delete' || key === 'backspace') {
+      if (selection) { selection = null; drawCanvas(); saveState(); }
+      if (activeShape) { activeShape = null; drawCanvas(); }
+      return;
+    }
+
 
     const map = { b: 'pen', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect', c: 'circle', m: 'select' };
     if (map[key]) setTool(map[key]);
@@ -393,12 +435,14 @@
 
   function setTool(t) {
     if (selection && t !== 'select') commitSelection();
+    if (activeShape && !['line', 'rect', 'circle'].includes(t)) commitActiveShape();
     currentTool = t;
     document.querySelectorAll('.tools-grid button').forEach(b => b.classList.remove('active'));
     document.getElementById('tool-' + t).classList.add('active');
-    document.getElementById('selectionActions').style.display = (t === 'select') ? 'flex' : 'none';
+    document.getElementById('selectionActions').style.display = (t === 'select' || activeShape) ? 'flex' : 'none';
     drawCanvas();
   }
+
 
   // --- RESOLUÇÃO E TRANSFORMAÇÕES ---
   function handleGridPresetChange(val) {
@@ -576,16 +620,17 @@
 
 
 
-    // 3. Preview de forma (com espessura aplicada)
-    if (isDrawing && shapeStart && shapeCurrent && ['line', 'rect', 'circle'].includes(currentTool)) {
-      const pts = getShapePoints(currentTool, shapeStart.x, shapeStart.y, shapeCurrent.x, shapeCurrent.y);
-      ctx.fillStyle = currentColor;
-      pts.forEach(pt => applyMirrorCoords(pt.x, pt.y, (mx, my) => {
-        applyBrushAt(mx, my, (bx, by) => {
-          ctx.fillRect(bx * pW, by * pH, pW, pH);
-        });
-      }));
+    // 3. Preview de forma sendo criada ou forma editável ativa (envergar/esticar)
+    if (isDrawing && shapeStart && shapeCurrent && ['line', 'rect', 'circle'].includes(currentTool) && !activeShape) {
+      const tempShape = buildEditableShape(currentTool, shapeStart.x, shapeStart.y, shapeCurrent.x, shapeCurrent.y);
+      renderEditableShapePixels(ctx, tempShape, pW, pH);
     }
+
+    if (activeShape) {
+      renderEditableShapePixels(ctx, activeShape, pW, pH);
+      drawShapeHandles(ctx, activeShape, pW, pH);
+    }
+
 
     // 4. Seleção flutuante
     if (selection) {
@@ -664,6 +709,212 @@
     return pts;
   }
 
+    // --- SISTEMA DE FORMA DEFORMÁVEL + RECHEIO SEPARÁVEL ---
+  function toggleShapeFill(checked) {
+    if (activeShape && activeShape.closed) {
+      activeShape.filled = checked;
+      activeShape.fillColor = document.getElementById('shapeFillColor').value;
+      activeShape.fillOffset = { x: 0, y: 0 };
+      drawCanvas();
+    }
+  }
+
+  function buildEditableShape(type, x0, y0, x1, y1) {
+    const isFilled = document.getElementById('shapeFillCheck')?.checked || false;
+    const fillColor = document.getElementById('shapeFillColor')?.value || '#89b4fa';
+    let pts = [];
+    if (type === 'line') {
+      pts = [{ x: x0, y: y0 }, { x: x1, y: y1 }];
+    } else if (type === 'rect') {
+      const minX = Math.min(x0, x1), maxX = Math.max(x0, x1), minY = Math.min(y0, y1), maxY = Math.max(y0, y1);
+      pts = [{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: minX, y: maxY }];
+    } else if (type === 'circle') {
+      const minX = Math.min(x0, x1), maxX = Math.max(x0, x1), minY = Math.min(y0, y1), maxY = Math.max(y0, y1);
+      const mx = Math.round((minX + maxX) / 2), my = Math.round((minY + maxY) / 2);
+      pts = [{ x: mx, y: minY }, { x: maxX, y: my }, { x: mx, y: maxY }, { x: minX, y: my }];
+      const k = 0.55;
+      const rx = (maxX - minX) / 2, ry = (maxY - minY) / 2;
+      const curves = [
+        { x: mx + rx * k, y: minY },
+        { x: maxX, y: my + ry * k },
+        { x: mx - rx * k, y: maxY },
+        { x: minX, y: my - ry * k }
+      ];
+      return { type, points: pts, curves, closed: true, color: currentColor, filled: isFilled, fillColor, fillOffset: { x: 0, y: 0 } };
+    }
+    const closed = (type === 'rect');
+    const segCount = closed ? pts.length : pts.length - 1;
+    const curves = Array(segCount).fill(null);
+    return { type, points: pts, curves, closed, color: currentColor, filled: closed && isFilled, fillColor, fillOffset: { x: 0, y: 0 } };
+  }
+
+  function getShapePolygonSample(shape) {
+    const poly = [];
+    const segCount = shape.closed ? shape.points.length : shape.points.length - 1;
+    for (let i = 0; i < segCount; i++) {
+      const p0 = shape.points[i];
+      const p1 = shape.points[(i + 1) % shape.points.length];
+      const ctrl = shape.curves[i];
+      if (!ctrl) {
+        poly.push({ x: p0.x, y: p0.y });
+      } else {
+        const steps = 16;
+        for (let s = 0; s < steps; s++) {
+          const t = s / steps;
+          poly.push({
+            x: (1 - t) * (1 - t) * p0.x + 2 * (1 - t) * t * ctrl.x + t * t * p1.x,
+            y: (1 - t) * (1 - t) * p0.y + 2 * (1 - t) * t * ctrl.y + t * t * p1.y
+          });
+        }
+      }
+    }
+    return poly;
+  }
+
+  function isPointInPolygon(px, py, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i].x, yi = poly[i].y;
+      const xj = poly[j].x, yj = poly[j].y;
+      const intersect = ((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / ((yj - yi) || 1e-6) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function getEditableShapeFillPixels(shape) {
+    if (!shape.closed || !shape.filled) return [];
+    const poly = getShapePolygonSample(shape);
+    if (poly.length < 3) return [];
+    const borderSet = new Set(getEditableShapePixelList(shape).map(p => `${p.x},${p.y}`));
+    const minX = Math.max(0, Math.floor(Math.min(...poly.map(p => p.x))));
+    const maxX = Math.min(GRID_W - 1, Math.ceil(Math.max(...poly.map(p => p.x))));
+    const minY = Math.max(0, Math.floor(Math.min(...poly.map(p => p.y))));
+    const maxY = Math.min(GRID_H - 1, Math.ceil(Math.max(...poly.map(p => p.y))));
+    const ox = shape.fillOffset?.x || 0;
+    const oy = shape.fillOffset?.y || 0;
+
+    const fillPts = [];
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        if (!borderSet.has(`${x},${y}`) && isPointInPolygon(x, y, poly)) {
+          fillPts.push({ x: x + ox, y: y + oy });
+        }
+      }
+    }
+    return fillPts;
+  }
+
+  function getEditableShapePixelList(shape) {
+    const pixelSet = new Map();
+    const segCount = shape.closed ? shape.points.length : shape.points.length - 1;
+
+    for (let i = 0; i < segCount; i++) {
+      const p0 = shape.points[i];
+      const p1 = shape.points[(i + 1) % shape.points.length];
+      const ctrl = shape.curves[i];
+
+      if (!ctrl) {
+        getShapePoints('line', Math.round(p0.x), Math.round(p0.y), Math.round(p1.x), Math.round(p1.y))
+          .forEach(p => pixelSet.set(`${p.x},${p.y}`, p));
+      } else {
+        const steps = Math.max(20, Math.ceil(Math.hypot(p1.x - p0.x, p1.y - p0.y) * 3));
+        for (let s = 0; s <= steps; s++) {
+          const t = s / steps;
+          const x = Math.round((1 - t) * (1 - t) * p0.x + 2 * (1 - t) * t * ctrl.x + t * t * p1.x);
+          const y = Math.round((1 - t) * (1 - t) * p0.y + 2 * (1 - t) * t * ctrl.y + t * t * p1.y);
+          pixelSet.set(`${x},${y}`, { x, y });
+        }
+      }
+    }
+    return Array.from(pixelSet.values());
+  }
+
+  function renderEditableShapePixels(targetCtx, shape, pW, pH) {
+    // 1. Desenha o recheio interno (se ativado)
+    if (shape.closed && shape.filled) {
+      const fillPts = getEditableShapeFillPixels(shape);
+      targetCtx.fillStyle = shape.fillColor || '#89b4fa';
+      fillPts.forEach(pt => applyMirrorCoords(pt.x, pt.y, (mx, my) => {
+        if (mx >= 0 && mx < GRID_W && my >= 0 && my < GRID_H) {
+          targetCtx.fillRect(mx * pW, my * pH, pW, pH);
+        }
+      }));
+    }
+    // 2. Desenha o contorno (com espessura)
+    const pts = getEditableShapePixelList(shape);
+    targetCtx.fillStyle = shape.color || currentColor;
+    pts.forEach(pt => applyMirrorCoords(pt.x, pt.y, (mx, my) => {
+      applyBrushAt(mx, my, (bx, by) => {
+        targetCtx.fillRect(bx * pW, by * pH, pW, pH);
+      });
+    }));
+  }
+
+  function getSegmentMidpoint(shape, segIdx) {
+    const p0 = shape.points[segIdx];
+    const p1 = shape.points[(segIdx + 1) % shape.points.length];
+    const ctrl = shape.curves[segIdx];
+    if (!ctrl) return { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 };
+    return {
+      x: 0.25 * p0.x + 0.5 * ctrl.x + 0.25 * p1.x,
+      y: 0.25 * p0.y + 0.5 * ctrl.y + 0.25 * p1.y
+    };
+  }
+
+  function drawShapeHandles(targetCtx, shape, pW, pH) {
+    targetCtx.save();
+    const segCount = shape.closed ? shape.points.length : shape.points.length - 1;
+
+    // Alças circulares azuis no meio dos segmentos (envergar/curvar)
+    for (let i = 0; i < segCount; i++) {
+      const mid = getSegmentMidpoint(shape, i);
+      targetCtx.fillStyle = '#89b4fa';
+      targetCtx.strokeStyle = '#11111b';
+      targetCtx.lineWidth = 1.5;
+      targetCtx.beginPath();
+      targetCtx.arc((mid.x + 0.5) * pW, (mid.y + 0.5) * pH, 5, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.stroke();
+    }
+
+    // Alças quadradas verdes nos vértices/quinas (esticar/mover ponta)
+    shape.points.forEach(pt => {
+      targetCtx.fillStyle = '#a6e3a1';
+      targetCtx.strokeStyle = '#11111b';
+      targetCtx.lineWidth = 1.5;
+      targetCtx.fillRect((pt.x + 0.5) * pW - 5, (pt.y + 0.5) * pH - 5, 10, 10);
+      targetCtx.strokeRect((pt.x + 0.5) * pW - 5, (pt.y + 0.5) * pH - 5, 10, 10);
+    });
+    targetCtx.restore();
+  }
+
+  function commitActiveShape() {
+    if (!activeShape) return;
+    const grid = frames[currentFrame][currentLayer].grid;
+    // 1. Grava o recheio
+    if (activeShape.closed && activeShape.filled) {
+      getEditableShapeFillPixels(activeShape).forEach(pt => applyMirrorCoords(pt.x, pt.y, (mx, my) => {
+        if (mx >= 0 && mx < GRID_W && my >= 0 && my < GRID_H) {
+          grid[my][mx] = activeShape.fillColor || '#89b4fa';
+        }
+      }));
+    }
+    // 2. Grava a borda
+    const pts = getEditableShapePixelList(activeShape);
+    pts.forEach(pt => applyMirrorCoords(pt.x, pt.y, (mx, my) => {
+      applyBrushAt(mx, my, (bx, by) => {
+        grid[by][bx] = activeShape.color || currentColor;
+      });
+    }));
+    activeShape = null;
+    document.getElementById('selectionActions').style.display = (currentTool === 'select') ? 'flex' : 'none';
+    drawCanvas();
+    saveState();
+  }
+
+
+  
   function floodFill(grid, x, y, target, replacement) {
     if (target === replacement || x < 0 || x >= GRID_W || y < 0 || y >= GRID_H || grid[y][x] !== target) return;
     grid[y][x] = replacement;
@@ -757,10 +1008,55 @@
     }
 
     if (['line', 'rect', 'circle'].includes(currentTool)) {
+      if (activeShape) {
+        // 1. Verifica se clicou em um vértice/quina (esticar)
+        const vIdx = activeShape.points.findIndex(p => Math.hypot(p.x - x, p.y - y) <= 1.2);
+        if (vIdx !== -1) {
+          activeShape.dragMode = 'vertex';
+          activeShape.dragIndex = vIdx;
+          return;
+        }
+        // 2. Verifica se clicou no meio de um segmento (envergar ou criar quina com Alt)
+        const segCount = activeShape.closed ? activeShape.points.length : activeShape.points.length - 1;
+        for (let i = 0; i < segCount; i++) {
+          const mid = getSegmentMidpoint(activeShape, i);
+          if (Math.hypot(mid.x - x, mid.y - y) <= 1.5) {
+            if (e.altKey) {
+              // Alt + Arrastar cria um novo vértice pontiagudo (quina)
+              activeShape.points.splice(i + 1, 0, { x, y });
+              activeShape.curves.splice(i, 1, null, null);
+              activeShape.dragMode = 'vertex';
+              activeShape.dragIndex = i + 1;
+            } else {
+              // Arrastar normal enverga (curva) o segmento
+              activeShape.dragMode = 'curve';
+              activeShape.dragIndex = i;
+            }
+            drawCanvas();
+            return;
+          }
+        }
+        // 3. Clicar na borda move borda + recheio juntos; clicar dentro do recheio separa e arrasta só o recheio
+        const onBorder = getEditableShapePixelList(activeShape).some(p => Math.hypot(p.x - x, p.y - y) <= 1.5);
+        const onFill = activeShape.filled && getEditableShapeFillPixels(activeShape).some(p => p.x === x && p.y === y);
+        if (onBorder) {
+          activeShape.dragMode = 'move';
+          activeShape.lastMouse = { x, y };
+          return;
+        } else if (onFill) {
+          activeShape.dragMode = 'moveFill';
+          activeShape.lastMouse = { x, y };
+          return;
+        }
+
+        // 4. Clicou fora: fixa a forma anterior e inicia uma nova
+        commitActiveShape();
+      }
       shapeStart = { x, y }; shapeCurrent = { x, y };
       drawCanvas();
       return;
     }
+
 
      if (currentTool === 'pen') applyMirrorCoords(x, y, (mx, my) => applyBrushAt(mx, my, (bx, by) => activeLayer.grid[by][bx] = currentColor));
     if (currentTool === 'eraser') applyMirrorCoords(x, y, (mx, my) => applyBrushAt(mx, my, (bx, by) => activeLayer.grid[by][bx] = null));
@@ -769,8 +1065,30 @@
   });
 
   canvas.addEventListener('mousemove', (e) => {
-    if (!isDrawing) return;
     const { x, y } = getGridCoords(e);
+
+    // Atualiza o ícone do cursor ao passar sobre as alças da forma editável
+    if (!isDrawing) {
+      if (activeShape && ['line', 'rect', 'circle'].includes(currentTool)) {
+        const overVertex = activeShape.points.some(p => Math.hypot(p.x - x, p.y - y) <= 1.2);
+        const segCount = activeShape.closed ? activeShape.points.length : activeShape.points.length - 1;
+        let overMid = false;
+        for (let i = 0; i < segCount; i++) {
+          const mid = getSegmentMidpoint(activeShape, i);
+          if (Math.hypot(mid.x - x, mid.y - y) <= 1.5) { overMid = true; break; }
+        }
+        const overBody = getEditableShapePixelList(activeShape).some(p => Math.hypot(p.x - x, p.y - y) <= 1.5);
+
+        if (overVertex) canvas.style.cursor = 'nwse-resize'; // Canto / Esticar
+        else if (overMid) canvas.style.cursor = 'pointer';    // Curva / Envergar
+        else if (overBody) canvas.style.cursor = 'move';      // Cruzeta / Arrastar objeto
+        else canvas.style.cursor = 'crosshair';
+      } else {
+        canvas.style.cursor = 'crosshair';
+      }
+      return;
+    }
+
     const cx = Math.max(0, Math.min(GRID_W - 1, x));
     const cy = Math.max(0, Math.min(GRID_H - 1, y));
     const activeLayer = frames[currentFrame][currentLayer];
@@ -790,10 +1108,38 @@
     }
 
     if (['line', 'rect', 'circle'].includes(currentTool)) {
+      if (activeShape && activeShape.dragMode) {
+        if (activeShape.dragMode === 'vertex') {
+          activeShape.points[activeShape.dragIndex] = { x: cx, y: cy };
+        } else if (activeShape.dragMode === 'curve') {
+          const idx = activeShape.dragIndex;
+          const p0 = activeShape.points[idx];
+          const p1 = activeShape.points[(idx + 1) % activeShape.points.length];
+          activeShape.curves[idx] = {
+            x: 2 * cx - 0.5 * p0.x - 0.5 * p1.x,
+            y: 2 * cy - 0.5 * p0.y - 0.5 * p1.y
+          };
+        } else if (activeShape.dragMode === 'move') {
+          const dx = cx - activeShape.lastMouse.x;
+          const dy = cy - activeShape.lastMouse.y;
+          activeShape.points.forEach(p => { p.x += dx; p.y += dy; });
+          activeShape.curves.forEach(c => { if (c) { c.x += dx; c.y += dy; } });
+          activeShape.lastMouse = { x: cx, y: cy };
+        } else if (activeShape.dragMode === 'moveFill') {
+          const dx = cx - activeShape.lastMouse.x;
+          const dy = cy - activeShape.lastMouse.y;
+          activeShape.fillOffset.x = (activeShape.fillOffset.x || 0) + dx;
+          activeShape.fillOffset.y = (activeShape.fillOffset.y || 0) + dy;
+          activeShape.lastMouse = { x: cx, y: cy };
+        }
+        drawCanvas();
+        return;
+      }
       shapeCurrent = { x: cx, y: cy };
       drawCanvas();
       return;
     }
+
 
     if (currentTool === 'pen') applyMirrorCoords(cx, cy, (mx, my) => applyBrushAt(mx, my, (bx, by) => activeLayer.grid[by][bx] = currentColor));
     if (currentTool === 'eraser') applyMirrorCoords(cx, cy, (mx, my) => applyBrushAt(mx, my, (bx, by) => activeLayer.grid[by][bx] = null));
@@ -802,15 +1148,17 @@
 
   window.addEventListener('mouseup', () => {
     if (!isDrawing) return;
-    if (['line', 'rect', 'circle'].includes(currentTool) && shapeStart && shapeCurrent) {
-      const pts = getShapePoints(currentTool, shapeStart.x, shapeStart.y, shapeCurrent.x, shapeCurrent.y);
-      const grid = frames[currentFrame][currentLayer].grid;
-      pts.forEach(pt => applyMirrorCoords(pt.x, pt.y, (mx, my) => {
-        applyBrushAt(mx, my, (bx, by) => {
-          grid[by][bx] = currentColor;
-        });
-      }));
+    if (['line', 'rect', 'circle'].includes(currentTool)) {
+      if (activeShape && activeShape.dragMode) {
+        activeShape.dragMode = null;
+        drawCanvas();
+      } else if (shapeStart && shapeCurrent) {
+        activeShape = buildEditableShape(currentTool, shapeStart.x, shapeStart.y, shapeCurrent.x, shapeCurrent.y);
+        document.getElementById('selectionActions').style.display = 'flex';
+        drawCanvas();
+      }
     }
+
     isDrawing = false; isDraggingSel = false; shapeStart = null; shapeCurrent = null;
     drawCanvas();
     if (currentTool !== 'picker' && currentTool !== 'select') saveState();
@@ -1052,9 +1400,9 @@
   function removeTimelineRow(tlIdx) {
     if (timelines.length <= 1) return;
     commitSelection();
-    timelines.push(newFrames);
-    timelineVisible.push(true);
-    timelineOpacity.push(1);
+    timelines.splice(tlIdx, 1);
+    timelineVisible.splice(tlIdx, 1);
+    timelineOpacity.splice(tlIdx, 1);
     activeTimeline = Math.max(0, Math.min(activeTimeline, timelines.length - 1));
     frames = timelines[activeTimeline];
     currentFrame = Math.min(currentFrame, frames.length - 1);
@@ -1246,47 +1594,7 @@
   }
 
 
-  function exportZIP() {
-    commitSelection();
-    if (typeof JSZip === 'undefined') {
-      alert('O arquivo jszip.min.js não foi encontrado na mesma pasta!');
-      return;
-    }
 
-    const btn = document.getElementById('exportZipBtn');
-    const origText = btn.innerText;
-    btn.innerText = '⏳ Compactando...';
-    btn.disabled = true;
-
-    const maxFrames = Math.max(...timelines.map(tl => tl.length));
-    const zip = new JSZip();
-
-    for (let idx = 0; idx < maxFrames; idx++) {
-      const fCanvas = document.createElement('canvas');
-      fCanvas.width = GRID_W;
-      fCanvas.height = GRID_H;
-      const fCtx = fCanvas.getContext('2d');
-      timelines.forEach((tl, tlIdx) => {
-        if (timelineVisible[tlIdx] !== false && tl[fIdx]) renderLayersToCtx(fCtx, tl[fIdx], 1, 1, 1);
-      });
-
-      const dataUrl = fCanvas.toDataURL('image/png');
-      const base64Data = dataUrl.split(',')[1];
-      const fileName = `frame_${String(idx + 1).padStart(3, '0')}.png`;
-      zip.file(fileName, base64Data, { base64: true });
-    }
-
-    zip.generateAsync({ type: 'blob' }).then(function(content) {
-      const url = URL.createObjectURL(content);
-      const link = document.createElement('a');
-      link.download = `frames_${GRID_W}x${GRID_H}.zip`;
-      link.href = url;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
-      btn.innerText = origText;
-      btn.disabled = false;
-    });
-  }
   // --- IMPORTAR SEQUÊNCIA & SPRITESHEET ---
   function imageToGrid(sourceCanvas, sx, sy, sw, sh) {
     const temp = document.createElement('canvas');
