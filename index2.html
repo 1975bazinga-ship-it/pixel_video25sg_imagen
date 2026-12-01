@@ -64,7 +64,7 @@
 
   #timelinesContainer { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; margin-top: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; max-height: 185px; overflow: auto; }
   .bottom-bar { min-height: 54px; background: rgba(0, 0, 0, 0.16); border-radius: 6px; padding: 6px 10px; display: flex; align-items: center; gap: 10px; border: 1px solid var(--border); width: max-content; min-width: 100%; box-sizing: border-box; flex-shrink: 0; }
-  .frame-controls { display: flex; align-items: center; gap: 6px; padding-right: 10px; border-right: 1px solid var(--border); flex-shrink: 0; }
+   .frame-controls { display: flex; align-items: center; gap: 6px; padding: 6px 10px 6px 6px; margin-left: -6px; border-right: 1px solid var(--border); flex-shrink: 0; position: sticky; left: 0; z-index: 5; background: var(--panel); border-radius: 5px 0 0 5px; }
   .frame-controls button { white-space: nowrap; }
   .frames-list { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
   .frame-btn { min-width: 72px; height: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--btn); white-space: nowrap; flex-shrink: 0; }
@@ -155,6 +155,7 @@
           <button id="tool-rect" onclick="setTool('rect')"><span>⬜ Retâng.</span><span class="shortcut">R</span></button>
           <button id="tool-circle" onclick="setTool('circle')"><span>⭕ Círculo</span><span class="shortcut">C</span></button>
           <button id="tool-select" onclick="setTool('select')"><span>⬚ Selecionar</span><span class="shortcut">M</span></button>
+          <button id="tool-warp" onclick="setTool('warp')" style="grid-column: span 2;"><span>✂️ Recortar c/ Deformação</span><span class="shortcut">T</span></button>
         </div>
 
         <div style="display:flex; align-items:center; justify-content:space-between; margin-top:8px; background:rgba(0,0,0,0.18); padding:5px 8px; border-radius:5px;">
@@ -176,7 +177,7 @@
 
         <div id="selectionActions" style="display:none; gap:4px; margin-top:6px;">
           <button style="flex:1;" onclick="duplicateSelection()" title="Ctrl+D">📋 Duplicar</button>
-         <button class="success" style="flex:1;" onclick="commitSelection(); commitActiveShape();" title="Enter">✅ Fixar</button>
+         <button class="success" style="flex:1;" onclick="commitSelection(); commitActiveShape(); commitWarpBox();" title="Enter">✅ Fixar</button>
         </div>
       </div>
 
@@ -287,6 +288,7 @@
   let dragOffset = { x: 0, y: 0 };
   let tempSheetImg = null;
   let activeShape = null; // { type, points: [{x, y}], curves: [{cx, cy}], dragMode, dragIndex, lastMouse }
+  let warpBox = null;     // { origX, origY, w, h, pixels, corners: [{x,y}, ...], dragMode, dragIndex, lastMouse }
 
 
   let frames = [];
@@ -385,16 +387,18 @@
     if (key === 'enter') {
       if (selection) commitSelection();
       if (activeShape) commitActiveShape();
+      if (warpBox) commitWarpBox();
       return;
     }
     if (key === 'delete' || key === 'backspace') {
       if (selection) { selection = null; drawCanvas(); saveState(); }
       if (activeShape) { activeShape = null; drawCanvas(); }
+      if (warpBox) { warpBox = null; drawCanvas(); saveState(); }
       return;
     }
 
 
-    const map = { b: 'pen', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect', c: 'circle', m: 'select' };
+    const map = { b: 'pen', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect', c: 'circle', m: 'select', t: 'warp' };
     if (map[key]) setTool(map[key]);
   });
 
@@ -438,10 +442,11 @@
   function setTool(t) {
     if (selection && t !== 'select') commitSelection();
     if (activeShape && !['line', 'rect', 'circle'].includes(t)) commitActiveShape();
+    if (warpBox && t !== 'warp') commitWarpBox();
     currentTool = t;
     document.querySelectorAll('.tools-grid button').forEach(b => b.classList.remove('active'));
     document.getElementById('tool-' + t).classList.add('active');
-    document.getElementById('selectionActions').style.display = (t === 'select' || activeShape) ? 'flex' : 'none';
+    document.getElementById('selectionActions').style.display = (t === 'select' || activeShape || warpBox) ? 'flex' : 'none';
     drawCanvas();
   }
 
@@ -664,6 +669,11 @@
       ctx.setLineDash([4, 4]);
       ctx.strokeRect(selection.x * pW, selection.y * pH, selection.w * pW, selection.h * pH);
       ctx.restore();
+    }
+
+    // 4.5 Caixa de Recorte com Deformação ativa
+    if (warpBox) {
+      drawWarpBox(ctx, warpBox, pW, pH);
     }
 
     // 5. Grade e eixos de espelhamento
@@ -953,6 +963,8 @@
   }
 
   function commitSelection() {
+    if (activeShape) commitActiveShape();
+    if (warpBox) commitWarpBox();
     if (!selection) return;
     if (selection.pixels) {
       const grid = frames[currentFrame][currentLayer].grid;
@@ -981,6 +993,115 @@
     drawCanvas();
   }
 
+    // --- RECORTAR COM DEFORMAÇÃO (4 CANTOS LIVRES) ---
+  function initWarpFromRect(x, y, w, h) {
+    const grid = frames[currentFrame][currentLayer].grid;
+    const pixels = Array(h).fill().map(() => Array(w).fill(null));
+    let hasAny = false;
+    for (let sy = 0; sy < h; sy++) {
+      for (let sx = 0; sx < w; sx++) {
+        const gx = x + sx, gy = y + sy;
+        if (gx >= 0 && gx < GRID_W && gy >= 0 && gy < GRID_H && grid[gy][gx]) {
+          pixels[sy][sx] = grid[gy][gx];
+          grid[gy][gx] = null;
+          hasAny = true;
+        }
+      }
+    }
+    if (!hasAny) return null;
+    return {
+      w, h, pixels,
+      // 4 cantos: 0=Topo-Esq, 1=Topo-Dir, 2=Base-Dir, 3=Base-Esq
+      corners: [
+        { x: x, y: y },
+        { x: x + w - 1, y: y },
+        { x: x + w - 1, y: y + h - 1 },
+        { x: x, y: y + h - 1 }
+      ],
+      dragMode: null,
+      dragIndex: -1,
+      lastMouse: null
+    };
+  }
+
+  function getWarpedPixelsList(wb) {
+    const out = new Map();
+    const [c0, c1, c2, c3] = wb.corners;
+    const stepsU = Math.max(wb.w * 3, Math.ceil(Math.max(Math.hypot(c1.x - c0.x, c1.y - c0.y), Math.hypot(c2.x - c3.x, c2.y - c3.y)) * 3) + 1);
+    const stepsV = Math.max(wb.h * 3, Math.ceil(Math.max(Math.hypot(c3.x - c0.x, c3.y - c0.y), Math.hypot(c2.x - c1.x, c2.y - c1.y)) * 3) + 1);
+
+    for (let iv = 0; iv <= stepsV; iv++) {
+      const v = iv / stepsV;
+      const sy = Math.min(wb.h - 1, Math.floor(v * wb.h));
+      for (let iu = 0; iu <= stepsU; iu++) {
+        const u = iu / stepsU;
+        const sx = Math.min(wb.w - 1, Math.floor(u * wb.w));
+        const col = wb.pixels[sy][sx];
+        if (!col) continue;
+
+        const topX = c0.x + (c1.x - c0.x) * u;
+        const topY = c0.y + (c1.y - c0.y) * u;
+        const botX = c3.x + (c2.x - c3.x) * u;
+        const botY = c3.y + (c2.y - c3.y) * u;
+
+        const gx = Math.round(topX + (botX - topX) * v);
+        const gy = Math.round(topY + (botY - topY) * v);
+        out.set(`${gx},${gy}`, { x: gx, y: gy, col });
+      }
+    }
+    return Array.from(out.values());
+  }
+
+  function drawWarpBox(targetCtx, wb, pW, pH) {
+    getWarpedPixelsList(wb).forEach(p => {
+      if (p.x >= 0 && p.x < GRID_W && p.y >= 0 && p.y < GRID_H) {
+        targetCtx.fillStyle = p.col;
+        targetCtx.fillRect(p.x * pW, p.y * pH, pW, pH);
+      }
+    });
+
+    targetCtx.save();
+    targetCtx.strokeStyle = '#fab387';
+    targetCtx.lineWidth = 2;
+    targetCtx.setLineDash([4, 4]);
+    targetCtx.beginPath();
+    wb.corners.forEach((c, idx) => {
+      const px = (c.x + 0.5) * pW;
+      const py = (c.y + 0.5) * pH;
+      if (idx === 0) targetCtx.moveTo(px, py);
+      else targetCtx.lineTo(px, py);
+    });
+    targetCtx.closePath();
+    targetCtx.stroke();
+    targetCtx.setLineDash([]);
+
+    wb.corners.forEach(c => {
+      const px = (c.x + 0.5) * pW;
+      const py = (c.y + 0.5) * pH;
+      targetCtx.fillStyle = '#fab387';
+      targetCtx.strokeStyle = '#11111b';
+      targetCtx.lineWidth = 1.5;
+      targetCtx.fillRect(px - 5, py - 5, 10, 10);
+      targetCtx.strokeRect(px - 5, py - 5, 10, 10);
+    });
+    targetCtx.restore();
+  }
+
+  function commitWarpBox() {
+    if (!warpBox) return;
+    const grid = frames[currentFrame][currentLayer].grid;
+    getWarpedPixelsList(warpBox).forEach(p => {
+      if (p.x >= 0 && p.x < GRID_W && p.y >= 0 && p.y < GRID_H) {
+        grid[p.y][p.x] = p.col;
+      }
+    });
+    warpBox = null;
+    document.getElementById('selectionActions').style.display = (currentTool === 'select') ? 'flex' : 'none';
+    drawCanvas();
+    saveState();
+  }
+
+  
   // --- EVENTOS DO MOUSE ---
   function getGridCoords(e) {
     const rect = canvas.getBoundingClientRect();
@@ -1039,6 +1160,27 @@
         shapeStart = { x, y };
         selection = { x, y, w: 1, h: 1, pixels: null };
       }
+      drawCanvas();
+      return;
+    }
+
+    if (currentTool === 'warp') {
+      if (warpBox) {
+        const cIdx = warpBox.corners.findIndex(c => Math.hypot(c.x - x, c.y - y) <= 1.5);
+        if (cIdx !== -1) {
+          warpBox.dragMode = 'corner';
+          warpBox.dragIndex = cIdx;
+          return;
+        }
+        if (isPointInPolygon(x, y, warpBox.corners) || getWarpedPixelsList(warpBox).some(p => p.x === x && p.y === y)) {
+          warpBox.dragMode = 'move';
+          warpBox.lastMouse = { x, y };
+          return;
+        }
+        commitWarpBox();
+      }
+      shapeStart = { x, y };
+      selection = { x, y, w: 1, h: 1, pixels: null };
       drawCanvas();
       return;
     }
@@ -1126,6 +1268,12 @@
         else if (overMid) canvas.style.cursor = 'pointer';    // Curva / Envergar
         else if (overBody) canvas.style.cursor = 'move';      // Cruzeta / Arrastar objeto
         else canvas.style.cursor = 'crosshair';
+      } else if (warpBox && currentTool === 'warp') {
+        const overCorner = warpBox.corners.some(c => Math.hypot(c.x - x, c.y - y) <= 1.5);
+        const overWarp = isPointInPolygon(x, y, warpBox.corners) || getWarpedPixelsList(warpBox).some(p => p.x === x && p.y === y);
+        if (overCorner) canvas.style.cursor = 'nwse-resize';
+        else if (overWarp) canvas.style.cursor = 'move';
+        else canvas.style.cursor = 'crosshair';
       } else {
         canvas.style.cursor = 'crosshair';
       }
@@ -1148,6 +1296,28 @@
       }
       drawCanvas();
       return;
+    }
+
+    if (currentTool === 'warp') {
+      if (warpBox && warpBox.dragMode) {
+        if (warpBox.dragMode === 'corner') {
+          warpBox.corners[warpBox.dragIndex] = { x: cx, y: cy };
+        } else if (warpBox.dragMode === 'move') {
+          const dx = cx - warpBox.lastMouse.x;
+          const dy = cy - warpBox.lastMouse.y;
+          warpBox.corners.forEach(c => { c.x += dx; c.y += dy; });
+          warpBox.lastMouse = { x: cx, y: cy };
+        }
+        drawCanvas();
+        return;
+      } else if (shapeStart && selection) {
+        selection.x = Math.min(shapeStart.x, cx);
+        selection.y = Math.min(shapeStart.y, cy);
+        selection.w = Math.abs(cx - shapeStart.x) + 1;
+        selection.h = Math.abs(cy - shapeStart.y) + 1;
+        drawCanvas();
+        return;
+      }
     }
 
     if (['line', 'rect', 'circle'].includes(currentTool)) {
@@ -1203,6 +1373,21 @@
       } else if (shapeStart && shapeCurrent) {
         activeShape = buildEditableShape(currentTool, shapeStart.x, shapeStart.y, shapeCurrent.x, shapeCurrent.y);
         document.getElementById('selectionActions').style.display = 'flex';
+        drawCanvas();
+      }
+    }
+
+    if (currentTool === 'warp') {
+      if (warpBox && warpBox.dragMode) {
+        warpBox.dragMode = null;
+        drawCanvas();
+      } else if (selection) {
+        const wb = initWarpFromRect(selection.x, selection.y, selection.w, selection.h);
+        selection = null;
+        if (wb) {
+          warpBox = wb;
+          document.getElementById('selectionActions').style.display = 'flex';
+        }
         drawCanvas();
       }
     }
