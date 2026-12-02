@@ -155,6 +155,9 @@
           <button id="tool-rect" onclick="setTool('rect')"><span>⬜ Retâng.</span><span class="shortcut">R</span></button>
           <button id="tool-circle" onclick="setTool('circle')"><span>⭕ Círculo</span><span class="shortcut">C</span></button>
           <button id="tool-select" onclick="setTool('select')"><span>⬚ Selecionar</span><span class="shortcut">M</span></button>
+          <button id="tool-move" onclick="setTool('move')"><span>✥ Organizar</span><span class="shortcut">V</span></button>
+          <button id="tool-wand" onclick="setTool('wand')"><span>🪄 Varinha</span><span class="shortcut">W</span></button>
+          <button id="tool-dissolve" onclick="setTool('dissolve')" style="grid-column: span 2;"><span>🌫️ Dissolver (Spray)</span><span class="shortcut">D</span></button>
           <button id="tool-warp" onclick="setTool('warp')" style="grid-column: span 2;"><span>✂️ Recortar c/ Deformação</span><span class="shortcut">T</span></button>
           <button id="tool-text" onclick="setTool('text')" style="grid-column: span 2;"><span>🔤 Texto & Fontes</span><span class="shortcut">X</span></button>
         </div>
@@ -162,27 +165,25 @@
         <div id="textToolBox" style="display:none; flex-direction:column; gap:6px; margin-top:8px; background:rgba(0,0,0,0.22); padding:7px 8px; border-radius:5px; border:1px solid var(--border);">
           <input type="text" id="pixelTextInput" placeholder="Digite o texto..." value="OLA" oninput="updateTextPreview()" style="background:var(--btn); color:var(--text); border:1px solid var(--border); padding:4px 6px; border-radius:4px; font-size:12px;">
           <div style="display:flex; gap:4px; align-items:center;">
-		  <input type="number" id="pixelFontSize" value="8" min="4" max="64" title="Tamanho em pixels" onchange="updateTextPreview()" style="width:44px; padding:3px 4px; font-size:11px;">
+		              <input type="number" id="pixelFontSize" value="8" min="4" max="64" title="Tamanho em pixels" onchange="updateTextPreview()" style="width:44px; padding:3px 4px; font-size:11px;">
             <select id="pixelFontSelect" onchange="updateTextPreview()" style="flex:1; padding:3px 4px; font-size:11px;">
               <option value="monospace" selected>Monospace</option>
               <option value="sans-serif">Sans-Serif</option>
               <option value="serif">Serif</option>
             </select>
-           
           </div>
           <input type="file" id="importFontInput" accept=".ttf,.otf,.woff,.woff2" style="display:none" onchange="importCustomFont(event)">
           <button onclick="document.getElementById('importFontInput').click()" style="font-size:11px; padding:4px;">🔡 Importar Fonte (.ttf/.otf)</button>
         </div>
 
-        <div style="display:flex; align-items:center; justify-content:space-between; margin-top:8px; background:rgba(0,0,0,0.18); padding:5px 8px; border-radius:5px;">
-          <label for="brushSizeSelect" style="font-size:11px; font-weight:600;">Espessura:</label>
-          <select id="brushSizeSelect" onchange="brushSize = parseInt(this.value, 10)" style="padding:2px 6px; font-size:11px;">
-            <option value="1" selected>1px</option>
-            <option value="2">2px</option>
-            <option value="3">3px</option>
-            <option value="4">4px</option>
-          </select>
+        <div style="display:flex; flex-direction:column; gap:4px; margin-top:8px; background:rgba(0,0,0,0.18); padding:6px 8px; border-radius:5px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <label for="brushSizeSlider" style="font-size:11px; font-weight:600;">Espessura:</label>
+            <span id="brushSizeLabel" style="font-size:11px; font-family:monospace; font-weight:bold;">1px</span>
+          </div>
+          <input type="range" id="brushSizeSlider" min="1" max="16" value="1" oninput="brushSize = parseInt(this.value, 10); document.getElementById('brushSizeLabel').innerText = brushSize + 'px';" style="width:100%; cursor:pointer; accent-color:var(--accent);">
         </div>
+
 
         <div style="display:flex; align-items:center; justify-content:space-between; margin-top:6px; background:rgba(0,0,0,0.18); padding:5px 8px; border-radius:5px;">
           <label style="font-size:11px; font-weight:600; display:flex; align-items:center; gap:5px; cursor:pointer;">
@@ -444,7 +445,7 @@
     }
 
 
-    const map = { b: 'pen', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect', c: 'circle', m: 'select', t: 'warp', x: 'text' };
+    const map = { b: 'pen', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect', c: 'circle', m: 'select', v: 'move', w: 'wand', d: 'dissolve', t: 'warp', x: 'text' };
     if (map[key]) setTool(map[key]);
   });
 
@@ -486,14 +487,14 @@
   }
 
   function setTool(t) {
-    if (selection && t !== 'select' && t !== 'text') commitSelection();
+    if (selection && t !== 'select' && t !== 'text' && t !== 'wand') commitSelection();
     if (activeShape && !['line', 'rect', 'circle'].includes(t)) commitActiveShape();
     if (warpBox && t !== 'warp') commitWarpBox();
     currentTool = t;
     document.querySelectorAll('.tools-grid button').forEach(b => b.classList.remove('active'));
     document.getElementById('tool-' + t).classList.add('active');
     document.getElementById('textToolBox').style.display = (t === 'text') ? 'flex' : 'none';
-    document.getElementById('selectionActions').style.display = (t === 'select' || t === 'text' || activeShape || warpBox) ? 'flex' : 'none';
+    document.getElementById('selectionActions').style.display = (t === 'select' || t === 'wand' || t === 'text' || activeShape || warpBox) ? 'flex' : 'none';
     if (t === 'text') updateTextPreview();
     drawCanvas();
   }
@@ -622,7 +623,7 @@
     drawCanvas();
     saveState();
   }
-  // --- AUXILIAR DE ESPESSURA ---
+  // --- AUXILIAR DE ESPESSURA E DISSOLVER ---
   function applyBrushAt(cx, cy, cb) {
     const offset = Math.floor(brushSize / 2);
     for (let dy = 0; dy < brushSize; dy++) {
@@ -634,6 +635,70 @@
         }
       }
     }
+  }
+
+  function applyDissolveAt(cx, cy, grid, color) {
+    const radius = Math.max(1, brushSize);
+    const offset = Math.floor(radius / 2);
+    const chance = radius === 1 ? 0.65 : 0.32;
+    for (let dy = 0; dy < radius; dy++) {
+      for (let dx = 0; dx < radius; dx++) {
+        const px = cx - offset + dx;
+        const py = cy - offset + dy;
+        if (px >= 0 && px < GRID_W && py >= 0 && py < GRID_H && Math.random() < chance) {
+          grid[py][px] = color;
+        }
+      }
+    }
+  }
+
+  function shiftLayerPixels(grid, dx, dy) {
+    if (dx === 0 && dy === 0) return;
+    const copy = grid.map(row => row.slice());
+    for (let y = 0; y < GRID_H; y++) {
+      for (let x = 0; x < GRID_W; x++) {
+        const srcX = x - dx;
+        const srcY = y - dy;
+        grid[y][x] = (srcX >= 0 && srcX < GRID_W && srcY >= 0 && srcY < GRID_H) ? copy[srcY][srcX] : null;
+      }
+    }
+  }
+
+  function magicWandSelect(grid, startX, startY) {
+    const targetColor = grid[startY][startX];
+    if (!targetColor) return null;
+
+    const visited = Array(GRID_H).fill().map(() => Array(GRID_W).fill(false));
+    const stack = Array.of({ x: startX, y: startY });
+    const matched = [];
+    let minX = startX, maxX = startX, minY = startY, maxY = startY;
+
+    while (stack.length > 0) {
+      const { x, y } = stack.pop();
+      if (x < 0 || x >= GRID_W || y < 0 || y >= GRID_H || visited[y][x]) continue;
+      if (grid[y][x] !== targetColor) continue;
+
+      visited[y][x] = true;
+      matched.push({ x, y, col: grid[y][x] });
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+
+      stack.push({ x: x + 1, y }, { x: x - 1, y }, { x, y: y + 1 }, { x, y: y - 1 });
+    }
+
+    if (matched.length === 0) return null;
+    const w = maxX - minX + 1;
+    const h = maxY - minY + 1;
+    const pixels = Array(h).fill().map(() => Array(w).fill(null));
+
+    matched.forEach(p => {
+      pixels[p.y - minY][p.x - minX] = p.col;
+      grid[p.y][p.x] = null;
+    });
+
+    return { x: minX, y: minY, w, h, pixels };
   }
 
   // --- RENDERIZAÇÃO COM BLEND MODES ---
@@ -1284,6 +1349,29 @@
       return;
     }
 
+    if (currentTool === 'move') {
+      dragOffset = { x, y };
+      canvas.style.cursor = 'grabbing';
+      return;
+    }
+
+    if (currentTool === 'wand') {
+      if (selection && x >= selection.x && x < selection.x + selection.w && y >= selection.y && y < selection.y + selection.h && selection.pixels && selection.pixels[y - selection.y][x - selection.x]) {
+        isDraggingSel = true;
+        dragOffset = { x: x - selection.x, y: y - selection.y };
+      } else {
+        commitSelection();
+        const wandSel = magicWandSelect(activeLayer.grid, x, y);
+        if (wandSel) {
+          selection = wandSel;
+          isDraggingSel = true;
+          dragOffset = { x: x - selection.x, y: y - selection.y };
+        }
+      }
+      drawCanvas();
+      return;
+    }
+
     if (currentTool === 'warp') {
       if (warpBox) {
         const cIdx = warpBox.corners.findIndex(c => Math.hypot(c.x - x, c.y - y) <= 1.5);
@@ -1370,7 +1458,8 @@
     }
 
 
-     if (currentTool === 'pen') applyMirrorCoords(x, y, (mx, my) => applyBrushAt(mx, my, (bx, by) => activeLayer.grid[by][bx] = currentColor));
+    if (currentTool === 'pen') applyMirrorCoords(x, y, (mx, my) => applyBrushAt(mx, my, (bx, by) => activeLayer.grid[by][bx] = currentColor));
+    if (currentTool === 'dissolve') applyMirrorCoords(x, y, (mx, my) => applyDissolveAt(mx, my, activeLayer.grid, currentColor));
     if (currentTool === 'eraser') applyMirrorCoords(x, y, (mx, my) => applyBrushAt(mx, my, (bx, by) => activeLayer.grid[by][bx] = null));
     if (currentTool === 'fill') applyMirrorCoords(x, y, (mx, my) => floodFill(activeLayer.grid, mx, my, activeLayer.grid[my][mx], currentColor));
     drawCanvas();
@@ -1408,6 +1497,8 @@
         if (overCorner) canvas.style.cursor = 'nwse-resize';
         else if (overWarp) canvas.style.cursor = 'move';
         else canvas.style.cursor = 'crosshair';
+      } else if (currentTool === 'move') {
+        canvas.style.cursor = 'move';
       } else {
         canvas.style.cursor = 'crosshair';
       }
@@ -1418,7 +1509,18 @@
     const cy = Math.max(0, Math.min(GRID_H - 1, y));
     const activeLayer = frames[currentFrame][currentLayer];
 
-    if (currentTool === 'select' || currentTool === 'text') {
+    if (currentTool === 'move') {
+      const dx = cx - dragOffset.x;
+      const dy = cy - dragOffset.y;
+      if (dx !== 0 || dy !== 0) {
+        shiftLayerPixels(activeLayer.grid, dx, dy);
+        dragOffset = { x: cx, y: cy };
+        drawCanvas();
+      }
+      return;
+    }
+
+    if (currentTool === 'select' || currentTool === 'wand' || currentTool === 'text') {
       if (isDraggingSel && selection) {
         selection.x = cx - dragOffset.x;
         selection.y = cy - dragOffset.y;
@@ -1489,6 +1591,7 @@
 
 
     if (currentTool === 'pen') applyMirrorCoords(cx, cy, (mx, my) => applyBrushAt(mx, my, (bx, by) => activeLayer.grid[by][bx] = currentColor));
+    if (currentTool === 'dissolve') applyMirrorCoords(cx, cy, (mx, my) => applyDissolveAt(mx, my, activeLayer.grid, currentColor));
     if (currentTool === 'eraser') applyMirrorCoords(cx, cy, (mx, my) => applyBrushAt(mx, my, (bx, by) => activeLayer.grid[by][bx] = null));
     drawCanvas();
   });
