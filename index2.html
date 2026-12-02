@@ -128,8 +128,8 @@
     </select>
     <span class="sep">|</span>
 
-    <button onclick="saveProject()">💾 Salvar</button>
-    <input type="file" id="loadJsonInput" accept=".json" style="display:none" onchange="loadProject(event)">
+    <button onclick="openSaveModal()">💾 Salvar Projeto</button>
+    <input type="file" id="loadJsonInput" accept=".json,.zip" style="display:none" onchange="loadProject(event)">
     <button onclick="document.getElementById('loadJsonInput').click()">📂 Abrir</button>
     <input type="file" id="importSeqInput" accept="image/*" multiple style="display:none" onchange="importImageSequence(event)">
     <button onclick="document.getElementById('importSeqInput').click()">🎞️ Importar Seq.</button>
@@ -156,6 +156,22 @@
           <button id="tool-circle" onclick="setTool('circle')"><span>⭕ Círculo</span><span class="shortcut">C</span></button>
           <button id="tool-select" onclick="setTool('select')"><span>⬚ Selecionar</span><span class="shortcut">M</span></button>
           <button id="tool-warp" onclick="setTool('warp')" style="grid-column: span 2;"><span>✂️ Recortar c/ Deformação</span><span class="shortcut">T</span></button>
+          <button id="tool-text" onclick="setTool('text')" style="grid-column: span 2;"><span>🔤 Texto & Fontes</span><span class="shortcut">X</span></button>
+        </div>
+
+        <div id="textToolBox" style="display:none; flex-direction:column; gap:6px; margin-top:8px; background:rgba(0,0,0,0.22); padding:7px 8px; border-radius:5px; border:1px solid var(--border);">
+          <input type="text" id="pixelTextInput" placeholder="Digite o texto..." value="OLA" oninput="updateTextPreview()" style="background:var(--btn); color:var(--text); border:1px solid var(--border); padding:4px 6px; border-radius:4px; font-size:12px;">
+          <div style="display:flex; gap:4px; align-items:center;">
+		  <input type="number" id="pixelFontSize" value="8" min="4" max="64" title="Tamanho em pixels" onchange="updateTextPreview()" style="width:44px; padding:3px 4px; font-size:11px;">
+            <select id="pixelFontSelect" onchange="updateTextPreview()" style="flex:1; padding:3px 4px; font-size:11px;">
+              <option value="monospace" selected>Monospace</option>
+              <option value="sans-serif">Sans-Serif</option>
+              <option value="serif">Serif</option>
+            </select>
+           
+          </div>
+          <input type="file" id="importFontInput" accept=".ttf,.otf,.woff,.woff2" style="display:none" onchange="importCustomFont(event)">
+          <button onclick="document.getElementById('importFontInput').click()" style="font-size:11px; padding:4px;">🔡 Importar Fonte (.ttf/.otf)</button>
         </div>
 
         <div style="display:flex; align-items:center; justify-content:space-between; margin-top:8px; background:rgba(0,0,0,0.18); padding:5px 8px; border-radius:5px;">
@@ -257,8 +273,24 @@
           <strong>⌨️ Atalhos Rápidos:</strong><br>
           <b>B</b> Lápis &nbsp;|&nbsp; <b>E</b> Borracha &nbsp;|&nbsp; <b>G</b> Balde &nbsp;|&nbsp; <b>I</b> Conta-gotas<br>
           <b>L</b> Linha &nbsp;|&nbsp; <b>R</b> Retângulo &nbsp;|&nbsp; <b>C</b> Círculo &nbsp;|&nbsp; <b>M</b> Selecionar<br>
-          <b>Ctrl+Z</b> Desfazer &nbsp;|&nbsp; <b>Ctrl+Y</b> Refazer &nbsp;|&nbsp; <b>Scroll</b> Zoom
+          <b>T</b> Deformar &nbsp;|&nbsp; <b>X</b> Texto &nbsp;|&nbsp; <b>Ctrl+Z</b> Desfazer &nbsp;|&nbsp; <b>Scroll</b> Zoom
         </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="saveModal" onclick="if(event.target===this)this.style.display='none'">
+    <div class="modal" style="width:360px;">
+      <h3 style="margin:0;">💾 Salvar Projeto Completo</h3>
+      <p style="margin:0; font-size:12px; opacity:0.85;">Cria uma pasta <b>(.zip)</b> com o nome do projeto, o arquivo editável <b>.json</b> (todas as linhas do tempo, visibilidade e opacidade) e as <b>imagens PNG</b> exportadas:</p>
+      <div class="modal-row">
+        <label style="font-size:12px;">Nome da Pasta / Projeto:</label>
+        <input type="text" id="projectNameInput" value="Meu_Projeto_Pixel" style="width:170px; background:var(--btn); color:var(--text); border:1px solid var(--border); padding:5px 8px; border-radius:5px;">
+      </div>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:6px;">
+        <button onclick="document.getElementById('saveModal').style.display='none'">Cancelar</button>
+        <button onclick="saveProjectOnlyJSON()">📄 Só .JSON</button>
+        <button class="success" onclick="saveFullProjectBundle()">📦 Salvar Pasta Completa</button>
       </div>
     </div>
   </div>
@@ -344,10 +376,20 @@
     renderFrameToContext(currentFrame, pCtx, preview.width, preview.height);
   }
 
-  // --- HISTÓRICO ---
+  // --- HISTÓRICO COMPLETO (TODAS AS LINHAS DO TEMPO) ---
   function saveState() {
+    if (timelines.length > 0) timelines[activeTimeline] = frames;
     if (history.length > 30) history.shift();
-    history.push(JSON.stringify({ frames, currentFrame, currentLayer, GRID_W, GRID_H }));
+    history.push(JSON.stringify({
+      timelines: timelines.length > 0 ? timelines : [frames],
+      timelineVisible,
+      timelineOpacity,
+      activeTimeline,
+      currentFrame,
+      currentLayer,
+      GRID_W,
+      GRID_H
+    }));
     redoStack = [];
   }
 
@@ -366,7 +408,11 @@
   }
 
   function restoreState(state) {
-    frames = state.frames;
+    timelines = state.timelines;
+    timelineVisible = state.timelineVisible || timelines.map(() => true);
+    timelineOpacity = state.timelineOpacity || timelines.map(() => 1);
+    activeTimeline = Math.min(state.activeTimeline || 0, timelines.length - 1);
+    frames = timelines[activeTimeline];
     currentFrame = Math.min(state.currentFrame, frames.length - 1);
     currentLayer = Math.min(state.currentLayer, frames[currentFrame].length - 1);
     if (GRID_W !== state.GRID_W || GRID_H !== state.GRID_H) {
@@ -398,7 +444,7 @@
     }
 
 
-    const map = { b: 'pen', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect', c: 'circle', m: 'select', t: 'warp' };
+    const map = { b: 'pen', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect', c: 'circle', m: 'select', t: 'warp', x: 'text' };
     if (map[key]) setTool(map[key]);
   });
 
@@ -440,13 +486,15 @@
   }
 
   function setTool(t) {
-    if (selection && t !== 'select') commitSelection();
+    if (selection && t !== 'select' && t !== 'text') commitSelection();
     if (activeShape && !['line', 'rect', 'circle'].includes(t)) commitActiveShape();
     if (warpBox && t !== 'warp') commitWarpBox();
     currentTool = t;
     document.querySelectorAll('.tools-grid button').forEach(b => b.classList.remove('active'));
     document.getElementById('tool-' + t).classList.add('active');
-    document.getElementById('selectionActions').style.display = (t === 'select' || activeShape || warpBox) ? 'flex' : 'none';
+    document.getElementById('textToolBox').style.display = (t === 'text') ? 'flex' : 'none';
+    document.getElementById('selectionActions').style.display = (t === 'select' || t === 'text' || activeShape || warpBox) ? 'flex' : 'none';
+    if (t === 'text') updateTextPreview();
     drawCanvas();
   }
 
@@ -1101,6 +1149,78 @@
     saveState();
   }
 
+    // --- TEXTO E IMPORTAÇÃO DE FONTES ---
+  let importedFonts = []; // Guarda fontes carregadas para salvar no projeto
+
+  async function importCustomFont(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const fontName = file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      try {
+        const fontFace = new FontFace(fontName, e.target.result);
+        await fontFace.load();
+        document.fonts.add(fontFace);
+
+        const sel = document.getElementById('pixelFontSelect');
+        if (!Array.from(sel.options).some(o => o.value === fontName)) {
+          const opt = document.createElement('option');
+          opt.value = fontName;
+          opt.text = '🔡 ' + fontName;
+          sel.appendChild(opt);
+        }
+        sel.value = fontName;
+        importedFonts.push({ name: fontName, dataUrl: e.target.result });
+        updateTextPreview();
+        alert(`✅ Fonte "${fontName}" importada com sucesso!`);
+      } catch (err) {
+        alert('Não foi possível carregar esta fonte. Use arquivos .ttf, .otf ou .woff.');
+      }
+    };
+    reader.readAsArrayBuffer(file);
+    event.target.value = '';
+  }
+
+  function updateTextPreview() {
+    if (currentTool !== 'text') return;
+    const posX = selection ? selection.x : 1;
+    const posY = selection ? selection.y : 1;
+    createFloatingTextAt(posX, posY);
+    drawCanvas();
+  }
+
+  function createFloatingTextAt(gx, gy) {
+    const text = document.getElementById('pixelTextInput').value;
+    if (!text) { selection = null; return; }
+    const font = document.getElementById('pixelFontSelect').value || 'monospace';
+    const size = Math.max(4, Math.min(64, parseInt(document.getElementById('pixelFontSize').value) || 8));
+
+    const temp = document.createElement('canvas');
+    temp.width = GRID_W * 4;
+    temp.height = GRID_H * 2;
+    const tCtx = temp.getContext('2d');
+    tCtx.font = `bold ${size}px "${font}", monospace`;
+    tCtx.textBaseline = 'top';
+    const metrics = tCtx.measureText(text);
+    const w = Math.min(GRID_W, Math.max(1, Math.ceil(metrics.width) + 1));
+    const h = Math.min(GRID_H, Math.max(1, size + 2));
+
+    tCtx.clearRect(0, 0, temp.width, temp.height);
+    tCtx.fillStyle = currentColor;
+    tCtx.fillText(text, 0, 1);
+
+    const imgData = tCtx.getImageData(0, 0, w, h).data;
+    const pixels = Array(h).fill().map(() => Array(w).fill(null));
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const a = imgData[(y * w + x) * 4 + 3];
+        if (a > 100) pixels[y][x] = currentColor;
+      }
+    }
+    selection = { x: gx, y: gy, w, h, pixels };
+  }
+
   
   // --- EVENTOS DO MOUSE ---
   function getGridCoords(e) {
@@ -1181,6 +1301,20 @@
       }
       shapeStart = { x, y };
       selection = { x, y, w: 1, h: 1, pixels: null };
+      drawCanvas();
+      return;
+    }
+
+    if (currentTool === 'text') {
+      if (selection && x >= selection.x && x < selection.x + selection.w && y >= selection.y && y < selection.y + selection.h) {
+        isDraggingSel = true;
+        dragOffset = { x: x - selection.x, y: y - selection.y };
+      } else {
+        commitSelection();
+        createFloatingTextAt(x, y);
+        isDraggingSel = true;
+        dragOffset = { x: 0, y: 0 };
+      }
       drawCanvas();
       return;
     }
@@ -1284,11 +1418,11 @@
     const cy = Math.max(0, Math.min(GRID_H - 1, y));
     const activeLayer = frames[currentFrame][currentLayer];
 
-    if (currentTool === 'select') {
+    if (currentTool === 'select' || currentTool === 'text') {
       if (isDraggingSel && selection) {
         selection.x = cx - dragOffset.x;
         selection.y = cy - dragOffset.y;
-      } else if (shapeStart) {
+      } else if (shapeStart && currentTool === 'select') {
         selection.x = Math.min(shapeStart.x, cx);
         selection.y = Math.min(shapeStart.y, cy);
         selection.w = Math.abs(cx - shapeStart.x) + 1;
@@ -1899,27 +2033,167 @@
     closeSheetModal(); updateUI(); saveState();
   }
 
-  function saveProject() {
+  function openSaveModal() {
     commitSelection();
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify({ version: 5, gridW: GRID_W, gridH: GRID_H, frames }));
-    const link = document.createElement('a');
-    link.download = `projeto_${GRID_W}x${GRID_H}.json`; link.href = dataStr; link.click();
+    document.getElementById('saveModal').style.display = 'flex';
   }
 
-  function loadProject(event) {
+  function buildFullProjectObject(projectName) {
+    timelines[activeTimeline] = frames;
+    return {
+      version: 6,
+      projectName,
+      gridW: GRID_W,
+      gridH: GRID_H,
+      fps,
+      activeTimeline,
+      timelines,
+      timelineVisible,
+      timelineOpacity,
+      paletteColors
+    };
+  }
+
+  function saveProjectOnlyJSON() {
+    const rawName = document.getElementById('projectNameInput').value.trim() || 'Meu_Projeto_Pixel';
+    const safeName = rawName.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const projectData = buildFullProjectObject(safeName);
+    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(projectData));
+    const link = document.createElement('a');
+    link.download = `${safeName}.json`;
+    link.href = dataStr;
+    link.click();
+    document.getElementById('saveModal').style.display = 'none';
+  }
+
+  async function saveFullProjectBundle() {
+    if (typeof JSZip === 'undefined') {
+      alert('O arquivo jszip.min.js não foi encontrado! Salvando apenas o arquivo .json.');
+      saveProjectOnlyJSON();
+      return;
+    }
+
+    const rawName = document.getElementById('projectNameInput').value.trim() || 'Meu_Projeto_Pixel';
+    const safeName = rawName.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const projectData = buildFullProjectObject(safeName);
+
+    const zip = new JSZip();
+    const rootFolder = zip.folder(safeName);
+    const imgFolder = rootFolder.folder('imagens');
+
+    // 1. Salva o arquivo editável completo (.json) dentro da pasta do projeto
+    rootFolder.file(`${safeName}.json`, JSON.stringify(projectData, null, 2));
+
+    // 2. Gera e salva cada Frame editado em PNG na pasta /imagens
+    const maxFrames = Math.max(...timelines.map(tl => tl.length));
+    const sheetCanvas = document.createElement('canvas');
+    sheetCanvas.width = GRID_W * maxFrames;
+    sheetCanvas.height = GRID_H;
+    const sCtx = sheetCanvas.getContext('2d');
+
+    for (let idx = 0; idx < maxFrames; idx++) {
+      const fCanvas = document.createElement('canvas');
+      fCanvas.width = GRID_W;
+      fCanvas.height = GRID_H;
+      const fCtx = fCanvas.getContext('2d');
+
+      timelines.forEach((tl, tlIdx) => {
+        if (timelineVisible[tlIdx] !== false && tl[idx]) {
+          const op = timelineOpacity[tlIdx] !== undefined ? timelineOpacity[tlIdx] : 1;
+          renderLayersToCtx(fCtx, tl[idx], 1, 1, op);
+        }
+      });
+
+      sCtx.drawImage(fCanvas, idx * GRID_W, 0);
+      const base64Frame = fCanvas.toDataURL('image/png').split(',')[1];
+      imgFolder.file(`${safeName}_frame_${String(idx + 1).padStart(3, '0')}.png`, base64Frame, { base64: true });
+    }
+
+    // 3. Salva também o Spritesheet completo na pasta /imagens
+    const base64Sheet = sheetCanvas.toDataURL('image/png').split(',')[1];
+    imgFolder.file(`${safeName}_spritesheet.png`, base64Sheet, { base64: true });
+
+    const blob = await zip.generateAsync({ type: 'blob' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.download = `${safeName}.zip`;
+    link.href = url;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    document.getElementById('saveModal').style.display = 'none';
+  }
+
+  function applyLoadedProjectData(data) {
+    GRID_W = data.gridW || data.gridSize || 16;
+    GRID_H = data.gridH || data.gridSize || 16;
+    if (data.projectName) document.getElementById('projectNameInput').value = data.projectName;
+    if (data.fps) {
+      fps = data.fps;
+      document.getElementById('fpsInput').value = fps;
+    }
+
+    if (Array.isArray(data.timelines) && data.timelines.length > 0) {
+      timelines = data.timelines;
+      activeTimeline = Math.min(data.activeTimeline || 0, timelines.length - 1);
+      frames = timelines[activeTimeline];
+      timelineVisible = Array.isArray(data.timelineVisible) ? data.timelineVisible : timelines.map(() => true);
+      timelineOpacity = Array.isArray(data.timelineOpacity) ? data.timelineOpacity : timelines.map(() => 1);
+    } else {
+      frames = data.frames;
+      timelines = [frames];
+      timelineVisible = [true];
+      timelineOpacity = Array.of(1);
+      activeTimeline = 0;
+    }
+
+    if (Array.isArray(data.paletteColors) && data.paletteColors.length > 0) {
+      paletteColors = data.paletteColors;
+      renderPalette();
+    }
+
+    currentFrame = 0;
+    currentLayer = 0;
+    selection = null;
+    activeShape = null;
+    warpBox = null;
+    updateCanvasDimensions();
+    saveState();
+    updateUI();
+  }
+
+  async function loadProject(event) {
     const file = event.target.files[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (e) => {
+
+    if (file.name.toLowerCase().endsWith('.zip')) {
+      if (typeof JSZip === 'undefined') {
+        alert('O arquivo jszip.min.js é necessário para abrir projetos .zip!');
+        return;
+      }
       try {
-        const data = JSON.parse(e.target.result);
-        GRID_W = data.gridW || data.gridSize || 16;
-        GRID_H = data.gridH || data.gridSize || 16;
-        frames = data.frames; currentFrame = 0; currentLayer = 0; selection = null;
-        updateCanvasDimensions(); saveState(); updateUI();
-      } catch (err) { alert('Arquivo inválido.'); }
-    };
-    reader.readAsText(file);
+        const zip = await JSZip.loadAsync(file);
+        const jsonEntry = Object.values(zip.files).find(f => !f.dir && f.name.toLowerCase().endsWith('.json'));
+        if (!jsonEntry) {
+          alert('Nenhum arquivo .json encontrado dentro desta pasta .zip!');
+          return;
+        }
+        const jsonText = await jsonEntry.async('string');
+        applyLoadedProjectData(JSON.parse(jsonText));
+      } catch (err) {
+        alert('Erro ao abrir o pacote .zip do projeto.');
+      }
+    } else {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          applyLoadedProjectData(JSON.parse(e.target.result));
+        } catch (err) {
+          alert('Arquivo .json inválido.');
+        }
+      };
+      reader.readAsText(file);
+    }
+    event.target.value = '';
   }
 
   async function importPalettePNG(event) {
