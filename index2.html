@@ -2175,23 +2175,28 @@
   }
 
   function addFrame() {
-    // Se houver uma caixa de deformação ativa, guarda uma cópia dela para continuar animando no próximo frame
+    // Guarda cópia da caixa de deformação OU da forma editável (Linha, Retângulo, Círculo) ativa
     const ongoingWarp = warpBox ? JSON.parse(JSON.stringify(warpBox)) : null;
+    const ongoingShape = activeShape ? JSON.parse(JSON.stringify(activeShape)) : null;
 
-    // 1. Copia a base do frame atual (sem a deformação gravada, para o novo frame não ficar com o desenho duplicado)
+    // 1. Copia a base limpa do frame atual (antes de gravar a forma/deformação flutuante)
     const cleanBaseFrame = JSON.parse(JSON.stringify(frames[currentFrame]));
 
-    // 2. Fixa a seleção/deformação no frame anterior antes de avançar
+    // 2. Fixa a forma/deformação atual no frame anterior antes de avançar
     commitSelection();
 
-    // 3. Insere o novo frame limpo (onde o objeto ainda está recortado) e pula para ele
+    // 3. Insere o novo frame limpo e pula para ele
     frames.splice(currentFrame + 1, 0, cleanBaseFrame);
     timelines[activeTimeline] = frames;
     currentFrame++;
 
-    // 4. Restaura a mesma caixa de deformação flutuante no novo frame para continuar animando
+    // 4. Restaura a mesma forma ou caixa de deformação flutuante no novo frame para continuar animando
     if (ongoingWarp) {
       warpBox = ongoingWarp;
+      document.getElementById('selectionActions').style.display = 'flex';
+    }
+    if (ongoingShape) {
+      activeShape = ongoingShape;
       document.getElementById('selectionActions').style.display = 'flex';
     }
 
