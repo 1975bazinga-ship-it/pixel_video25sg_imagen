@@ -7,9 +7,9 @@
 <script src="jszip.min.js"></script>
 <style>
   :root, [data-theme="dark"] {
-    --bg: #181825; --panel: #242436; --btn: #36364f; --accent: #89b4fa;
-    --text: #cdd6f4; --danger: #f38ba8; --success: #a6e3a1; --canvas-bg: #1e1e2e;
-    --checker: #2a2a3c; --border: #45475a; --grid-line: rgba(255, 255, 255, 0.08);
+    --bg: #161722; --panel: #212232; --btn: #2d2f44; --accent: #7aa2f7;
+    --text: #e2e8f0; --danger: #f7768e; --success: #9ece6a; --canvas-bg: #1a1b26;
+    --checker: #252738; --border: #383b54; --grid-line: rgba(255, 255, 255, 0.07);
   }
   [data-theme="light"] {
     --bg: #e6e9ef; --panel: #ffffff; --btn: #dce0e8; --accent: #1e66f5;
@@ -24,27 +24,29 @@
   [data-theme="retro"] h4, [data-theme="retro"] label, [data-theme="retro"] span { color: #9bbc0f; }
   [data-theme="retro"] button, [data-theme="retro"] select, [data-theme="retro"] input { color: #0f380f; font-weight: bold; }
 
-  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', sans-serif; margin: 0; padding: 12px; display: flex; flex-direction: column; height: 100vh; box-sizing: border-box; user-select: none; transition: background 0.2s; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; margin: 0; padding: 10px; display: flex; flex-direction: column; height: 100vh; box-sizing: border-box; user-select: none; transition: background 0.2s; }
   
-  .top-bar { display: flex; gap: 6px; background: var(--panel); padding: 8px 10px; border-radius: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; border: 1px solid var(--border); }
-  button, select, input[type="number"] { background: var(--btn); color: var(--text); border: 1px solid var(--border); padding: 5px 9px; border-radius: 5px; cursor: pointer; font-weight: 600; font-size: 12px; }
-  button:hover { filter: brightness(1.12); }
-  button.active { background: var(--accent); color: #11111b; border-color: var(--accent); }
-  button.danger { background: rgba(243, 139, 168, 0.15); border-color: var(--danger); color: var(--danger); }
-  button.success { background: rgba(166, 227, 161, 0.15); border-color: var(--success); color: var(--success); }
-  input[type="color"] { border: none; width: 30px; height: 30px; padding: 0; background: none; cursor: pointer; }
+  .top-bar { display: flex; gap: 6px; background: var(--panel); padding: 8px 10px; border-radius: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0,0,0,0.25); }
+  button, select, input[type="number"] { background: var(--btn); color: var(--text); border: 1px solid var(--border); padding: 5px 10px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 12px; transition: all 0.12s ease; }
+  button:hover:not(:disabled) { background: #373a54; border-color: #4c5072; }
+  button:disabled { opacity: 0.38; cursor: not-allowed; }
+  button.active { background: var(--accent); color: #11131e; border-color: #9eceff; box-shadow: 0 0 0 1px rgba(122, 162, 247, 0.4); }
+  button.danger { background: rgba(247, 118, 142, 0.14); border-color: rgba(247, 118, 142, 0.5); color: var(--danger); }
+  button.success { background: rgba(158, 206, 106, 0.14); border-color: rgba(158, 206, 106, 0.5); color: var(--success); }
+  input[type="color"] { border: 1px solid var(--border); border-radius: 5px; width: 30px; height: 30px; padding: 0; background: none; cursor: pointer; }
 
-  .main-area { display: flex; flex: 1; gap: 12px; overflow: hidden; }
+  .main-area { display: flex; flex: 1; gap: 10px; overflow: hidden; }
   
-  .left-panel { width: 205px; background: var(--panel); padding: 10px; border-radius: 8px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; border: 1px solid var(--border); }
-  .tools-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
-  .tools-grid button { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; }
-  .shortcut { font-size: 10px; opacity: 0.65; background: rgba(0,0,0,0.2); padding: 1px 4px; border-radius: 3px; }
+  .left-panel { width: 215px; background: var(--panel); padding: 10px; border-radius: 8px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; border: 1px solid var(--border); flex-shrink: 0; }
+  .tools-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .tools-grid button { display: flex; justify-content: space-between; align-items: center; padding: 8px 9px; min-height: 38px; font-size: 12px; }
+  .shortcut { font-size: 10px; opacity: 0.75; background: rgba(0,0,0,0.28); padding: 2px 5px; border-radius: 4px; font-family: monospace; }
   
   .palette { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; max-height: 220px; overflow-y: auto; padding-right: 2px; }
   .swatch { height: 26px; border-radius: 4px; cursor: pointer; border: 2px solid transparent; position: relative; }
   .swatch.selected { border-color: #fff; box-shadow: 0 0 0 1px #000; transform: scale(1.06); }
 
+  .center-column { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; overflow: hidden; }
   .canvas-container { flex: 1; background: rgba(0,0,0,0.25); border-radius: 8px; display: grid; place-items: safe center; overflow: auto; position: relative; border: 1px solid var(--border); padding: 24px; }
   canvas#mainCanvas {
     background-image: linear-gradient(45deg, var(--checker) 25%, transparent 25%), linear-gradient(-45deg, var(--checker) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, var(--checker) 75%), linear-gradient(-45deg, transparent 75%, var(--checker) 75%);
@@ -62,7 +64,7 @@
   .layer-blend { display: flex; align-items: center; justify-content: space-between; font-size: 11px; }
   .layer-blend select { padding: 2px 4px; font-size: 11px; }
 
-  #timelinesContainer { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; margin-top: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; max-height: 185px; overflow: auto; }
+  #timelinesContainer { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; max-height: 155px; overflow: auto; flex-shrink: 0; }
   .bottom-bar { min-height: 54px; background: rgba(0, 0, 0, 0.16); border-radius: 6px; padding: 6px 10px; display: flex; align-items: center; gap: 10px; border: 1px solid var(--border); width: max-content; min-width: 100%; box-sizing: border-box; flex-shrink: 0; }
    .frame-controls { display: flex; align-items: center; gap: 6px; padding: 6px 10px 6px 6px; margin-left: -6px; border-right: 1px solid var(--border); flex-shrink: 0; position: sticky; left: 0; z-index: 5; background: var(--panel); border-radius: 5px 0 0 5px; }
   .frame-controls button { white-space: nowrap; }
@@ -75,13 +77,18 @@
   .modal { background: var(--panel); padding: 20px; border-radius: 10px; border: 1px solid var(--accent); width: 320px; display: flex; flex-direction: column; gap: 12px; color: var(--text); }
   .modal-row { display: flex; justify-content: space-between; align-items: center; }
   .sep { opacity: 0.3; }
+  
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.2); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb { background: #3b3e59; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #52567a; }
 </style>
 </head>
 <body data-theme="dark">
 
   <div class="top-bar">
-    <button onclick="undo()" title="Ctrl+Z">↩️ Desfazer</button>
-    <button onclick="redo()" title="Ctrl+Y">↪️ Refazer</button>
+    <button id="undoBtn" onclick="undo()" title="Desfazer (Ctrl+Z)" disabled>↩️ Desfazer</button>
+    <button id="redoBtn" onclick="redo()" title="Refazer (Ctrl+Y)" disabled>↪️ Refazer</button>
     <span class="sep">|</span>
     <label style="font-size:12px;">Grade:</label>
     <select id="gridSizeSelect" onchange="handleGridPresetChange(this.value)">
@@ -227,8 +234,21 @@
       </div>
     </div>
 
-    <div class="canvas-container">
-      <canvas id="mainCanvas" width="320" height="320"></canvas>
+    <div class="center-column">
+      <div class="canvas-container">
+        <canvas id="mainCanvas" width="320" height="320"></canvas>
+      </div>
+
+      <div id="timelinesContainer">
+        <div class="bottom-bar" style="margin-top:0;">
+          <div class="frame-controls">
+            <button class="danger" onclick="deleteFrame()">🗑️ Excluir Frame</button>
+            <button class="success" onclick="addFrame()">➕ Novo Frame</button>
+            <button onclick="addTimelineRow()" title="Adicionar nova linha do tempo">➕ Linha do Tempo</button>
+          </div>
+          <div class="frames-list" id="framesList"></div>
+        </div>
+      </div>
     </div>
 
     <div class="right-panel">
@@ -247,17 +267,6 @@
         <button onclick="addLayer()" style="padding:3px 8px;">➕</button>
       </div>
       <div class="layers-list" id="layersList"></div>
-    </div>
-  </div>
-
-  <div id="timelinesContainer">
-    <div class="bottom-bar" style="margin-top:0;">
-      <div class="frame-controls">
-        <button class="danger" onclick="deleteFrame()">🗑️ Excluir Frame</button>
-        <button class="success" onclick="addFrame()">➕ Novo Frame</button>
-        <button onclick="addTimelineRow()" title="Adicionar nova linha do tempo">➕ Linha do Tempo</button>
-      </div>
-      <div class="frames-list" id="framesList"></div>
     </div>
   </div>
 
@@ -392,11 +401,23 @@
     renderFrameToContext(currentFrame, pCtx, preview.width, preview.height);
   }
 
-  // --- HISTÓRICO COMPLETO (TODAS AS LINHAS DO TEMPO) ---
-  function saveState() {
+  // --- HISTÓRICO COMPLETO E PRECISO (PASSO A PASSO) ---
+  function updateUndoRedoButtons() {
+    const undoBtn = document.getElementById('undoBtn');
+    const redoBtn = document.getElementById('redoBtn');
+    if (undoBtn) {
+      undoBtn.disabled = history.length <= 1;
+      undoBtn.title = history.length > 1 ? `Desfazer (${history.length - 1} etapas) - Ctrl+Z` : 'Nada para desfazer';
+    }
+    if (redoBtn) {
+      redoBtn.disabled = redoStack.length === 0;
+      redoBtn.title = redoStack.length > 0 ? `Refazer (${redoStack.length} etapas) - Ctrl+Y` : 'Nada para refazer';
+    }
+  }
+
+  function getHistorySnapshot() {
     if (timelines.length > 0) timelines[activeTimeline] = frames;
-    if (history.length > 30) history.shift();
-    history.push(JSON.stringify({
+    return JSON.stringify({
       timelines: timelines.length > 0 ? timelines : [frames],
       timelineVisible,
       timelineOpacity,
@@ -405,22 +426,41 @@
       currentLayer,
       GRID_W,
       GRID_H
-    }));
+    });
+  }
+
+  function saveState() {
+    const snapshot = getHistorySnapshot();
+    // Evita salvar estado idêntico (impede etapas duplicadas ou pulos no Desfazer)
+    if (history.length > 0 && history[history.length - 1] === snapshot) {
+      updateUndoRedoButtons();
+      return;
+    }
+    if (history.length >= 60) history.shift();
+    history.push(snapshot);
     redoStack = [];
+    updateUndoRedoButtons();
   }
 
   function undo() {
-    if (selection) commitSelection();
+    // Se houver uma seleção/forma/deformação ainda flutuando, apenas cancela/fixa sem pular o histórico anterior
+    if (selection || activeShape || warpBox) {
+      commitSelection();
+      if (history.length <= 1) return;
+    }
     if (history.length <= 1) return;
-    redoStack.push(history.pop());
+    const current = history.pop();
+    redoStack.push(current);
     restoreState(JSON.parse(history[history.length - 1]));
+    updateUndoRedoButtons();
   }
 
   function redo() {
     if (redoStack.length === 0) return;
-    const next = JSON.parse(redoStack.pop());
-    history.push(JSON.stringify(next));
-    restoreState(next);
+    const next = redoStack.pop();
+    history.push(next);
+    restoreState(JSON.parse(next));
+    updateUndoRedoButtons();
   }
 
   function restoreState(state) {
@@ -926,15 +966,13 @@
       pts = [{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: minX, y: maxY }];
     } else if (type === 'circle') {
       const minX = Math.min(x0, x1), maxX = Math.max(x0, x1), minY = Math.min(y0, y1), maxY = Math.max(y0, y1);
-      const mx = Math.round((minX + maxX) / 2), my = Math.round((minY + maxY) / 2);
+      const mx = (minX + maxX) / 2, my = (minY + maxY) / 2;
       pts = [{ x: mx, y: minY }, { x: maxX, y: my }, { x: mx, y: maxY }, { x: minX, y: my }];
-      const k = 0.55;
-      const rx = (maxX - minX) / 2, ry = (maxY - minY) / 2;
       const curves = [
-        { x: mx + rx * k, y: minY },
-        { x: maxX, y: my + ry * k },
-        { x: mx - rx * k, y: maxY },
-        { x: minX, y: my - ry * k }
+        { x: maxX, y: minY },
+        { x: maxX, y: maxY },
+        { x: minX, y: maxY },
+        { x: minX, y: minY }
       ];
       return { type, points: pts, curves, closed: true, color: currentColor, filled: isFilled, fillColor, fillOffset: { x: 0, y: 0 } };
     }
@@ -1885,7 +1923,8 @@
 
     isDrawing = false; isDraggingSel = false; shapeStart = null; shapeCurrent = null;
     drawCanvas();
-    if (currentTool !== 'picker' && currentTool !== 'select') saveState();
+    const isFloatingTool = ['picker', 'select', 'wand', 'text', 'warp', 'line', 'rect', 'circle'].includes(currentTool);
+    if (!isFloatingTool) saveState();
   });
   // --- CAMADAS COM BLEND MODES ---
   function renderLayers() {
