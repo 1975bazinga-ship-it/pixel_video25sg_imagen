@@ -147,6 +147,7 @@
     <button class="success" id="exportZipBtn" onclick="exportZIP()">📦 Exportar ZIP</button>
     <span class="sep">|</span>
     <button onclick="document.getElementById('helpModal').style.display='flex'" title="Guia de ferramentas e atalhos">❓ Ajuda</button>
+	<h1 style="margin:0; font-size:18px;">🕹️ Pixel Editor 2027</h1>
   </div>
 
   <div class="main-area">
@@ -2405,20 +2406,83 @@
     if (!files.length) return;
     const replace = confirm(`Foram selecionadas ${files.length} imagens.\nOK = Substituir os frames atuais\nCancelar = Adicionar ao final`);
 
-    const loadedFrames = [];
+    // 1. Carrega todas as imagens primeiro para detectar a resolução real
+    const loadedImgs = [];
     for (const file of files) {
       const img = await new Promise(res => {
         const i = new Image();
         i.onload = () => res(i);
         i.src = URL.createObjectURL(file);
       });
-      loadedFrames.push([{ name: 'Camada 1', visible: true, blend: 'source-over', grid: imageToGrid(img, 0, 0, img.width, img.height) }]);
+      loadedImgs.push(img);
     }
 
-    if (replace) { frames = loadedFrames; currentFrame = 0; }
-    else { frames.push(...loadedFrames); currentFrame = frames.length - loadedFrames.length; }
-    currentLayer = 0; selection = null;
-    updateUI(); saveState();
+    // 2. Ajusta a resolução da tela para o tamanho da imagem (limitado a 256x256 para manter fluidez)
+    const targetW = Math.max(1, Math.min(256, Math.max(...loadedImgs.map(i => i.width))));
+    const targetH = Math.max(1, Math.min(256, Math.max(...loadedImgs.map(i => i.height))));
+
+    if (targetW !== GRID_W || targetH !== GRID_H) {
+      GRID_W = targetW;
+      GRID_H = targetH;
+
+      // Sincroniza o seletor de grade no topo
+      const gridSel = document.getElementById('gridSizeSelect');
+      const customBox = document.getElementById('customGridBox');
+      const presetVal = `${GRID_W}x${GRID_H}`;
+      if (gridSel) {
+        if (Array.from(gridSel.options).some(o => o.value === presetVal)) {
+          gridSel.value = presetVal;
+          if (customBox) customBox.style.display = 'none';
+        } else {
+          gridSel.value = 'custom';
+          if (customBox) customBox.style.display = 'flex';
+          const cw = document.getElementById('customGridW');
+          const ch = document.getElementById('customGridH');
+          if (cw) cw.value = GRID_W;
+          if (ch) ch.value = GRID_H;
+        }
+      }
+
+      // Redimensiona frames já existentes se o usuário escolheu "Adicionar ao final"
+      if (!replace) {
+        timelines.forEach(tl => {
+          tl.forEach(frameLayers => {
+            frameLayers.forEach(layer => {
+              const resized = createEmptyGrid(GRID_W, GRID_H);
+              for (let y = 0; y < Math.min(layer.grid.length, GRID_H); y++) {
+                for (let x = 0; x < Math.min(layer.grid[y].length, GRID_W); x++) {
+                  resized[y][x] = layer.grid[y][x];
+                }
+              }
+              layer.grid = resized;
+            });
+          });
+        });
+      }
+      updateCanvasDimensions();
+    }
+
+    // 3. Converte cada imagem para a grade já ajustada
+    const loadedFrames = loadedImgs.map(img => [
+      { name: 'Camada 1', visible: true, blend: 'source-over', grid: imageToGrid(img, 0, 0, img.width, img.height) }
+    ]);
+
+    if (replace) {
+      frames = loadedFrames;
+      timelines[activeTimeline] = frames;
+      currentFrame = 0;
+    } else {
+      frames.push(...loadedFrames);
+      timelines[activeTimeline] = frames;
+      currentFrame = frames.length - loadedFrames.length;
+    }
+
+    currentLayer = 0;
+    selection = null;
+    activeShape = null;
+    warpBox = null;
+    updateUI();
+    saveState();
     event.target.value = '';
   }
 
