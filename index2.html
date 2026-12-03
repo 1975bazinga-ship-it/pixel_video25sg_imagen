@@ -101,7 +101,7 @@
       <option value="32x16">32x16</option>
       <option value="32x64">32x64</option>
       <option value="64x32">64x32</option>
-      <option value="custom">✏️ Personalizado…</option>
+      <option value="custom">✏️ Editar</option>
     </select>
     <div id="customGridBox" style="display:none; align-items:center; gap:4px;">
       <input type="number" id="customGridW" value="16" min="4" max="128" style="width:45px;">
@@ -142,7 +142,7 @@
     <button onclick="document.getElementById('importSeqInput').click()">🎞️ Importar Seq.</button>
     <input type="file" id="importSheetInput" accept="image/*" style="display:none" onchange="openSheetModal(event)">
     <button onclick="document.getElementById('importSheetInput').click()">🧩 Fatiar Sheet</button>
-    <button class="success" onclick="exportSpritesheet()">📥 PNG Sheet</button>
+    <button class="success" onclick="openExportSheetModal()">📥 PNG Sheet</button>
     <button class="success" id="exportGifBtn" onclick="exportGIF()">🎬 Exportar GIF</button>
     <button class="success" id="exportZipBtn" onclick="exportZIP()">📦 Exportar ZIP</button>
     <span class="sep">|</span>
@@ -275,11 +275,30 @@
     <div class="modal">
       <h3 style="margin:0;">🧩 Fatiar Spritesheet</h3>
       <p style="margin:0; font-size:12px; opacity:0.8;">Informe quantas colunas e linhas a imagem possui para dividir em frames:</p>
-      <div class="modal-row"><label>Colunas (Horizontal):</label><input type="number" id="sheetCols" value="4" min="1" max="64" style="width:60px;"></div>
-      <div class="modal-row"><label>Linhas (Vertical):</label><input type="number" id="sheetRows" value="1" min="1" max="64" style="width:60px;"></div>
+      <div class="modal-row"><label>Colunas (Horizontal):</label><input type="number" id="sheetCols" value="4" min="1" max="64" oninput="updateSheetSlicePreview()" style="width:60px;"></div>
+      <div class="modal-row"><label>Linhas (Vertical):</label><input type="number" id="sheetRows" value="1" min="1" max="64" oninput="updateSheetSlicePreview()" style="width:60px;"></div>
+      <div id="sheetSlicePreview" style="font-size:11px; background:rgba(0,0,0,0.25); padding:7px 9px; border-radius:5px; font-family:monospace; color:var(--accent); text-align:center;">
+        Tamanho de cada quadro: -- × -- px
+      </div>
       <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:6px;">
         <button onclick="closeSheetModal()">Cancelar</button>
         <button class="success" onclick="processSpritesheet()">Fatiar e Importar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="exportSheetModal" onclick="if(event.target===this)this.style.display='none'">
+    <div class="modal">
+      <h3 style="margin:0;">📥 Exportar PNG Spritesheet</h3>
+      <p style="margin:0; font-size:12px; opacity:0.8;">Escolha a grade (colunas × linhas) para organizar os frames na imagem:</p>
+      <div class="modal-row"><label>Colunas (Horizontal):</label><input type="number" id="expSheetCols" value="4" min="1" max="128" oninput="updateExportSheetPreview()" style="width:60px;"></div>
+      <div class="modal-row"><label>Linhas (Vertical):</label><input type="number" id="expSheetRows" value="1" min="1" max="128" oninput="updateExportSheetPreview()" style="width:60px;"></div>
+      <div id="expSheetPreview" style="font-size:11px; background:rgba(0,0,0,0.25); padding:7px 9px; border-radius:5px; font-family:monospace; color:var(--success); text-align:center;">
+        Resolução final: -- × -- px
+      </div>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:6px;">
+        <button onclick="document.getElementById('exportSheetModal').style.display='none'">Cancelar</button>
+        <button class="success" onclick="exportSpritesheet()">📥 Baixar PNG Sheet</button>
       </div>
     </div>
   </div>
@@ -2253,29 +2272,67 @@
     if (isPlaying) startAnimation();
   }
 
-  // --- EXPORTAR PNG SHEET, GIF REAL (COM GIF.JS) E ZIP ---
+  // --- EXPORTAR PNG SHEET (GRADE PERSONALIZÁVEL), GIF REAL E ZIP ---
+  function openExportSheetModal() {
+    commitSelection();
+    const maxFrames = Math.max(...timelines.map(tl => tl.length));
+    // Sugere uma grade equilibrada automaticamente
+    const defaultCols = Math.min(maxFrames, Math.max(1, Math.ceil(Math.sqrt(maxFrames))));
+    const defaultRows = Math.max(1, Math.ceil(maxFrames / defaultCols));
+    document.getElementById('expSheetCols').value = defaultCols;
+    document.getElementById('expSheetRows').value = defaultRows;
+    updateExportSheetPreview();
+    document.getElementById('exportSheetModal').style.display = 'flex';
+  }
+
+  function updateExportSheetPreview() {
+    const box = document.getElementById('expSheetPreview');
+    if (!box) return;
+    const maxFrames = Math.max(...timelines.map(tl => tl.length));
+    const cols = Math.max(1, parseInt(document.getElementById('expSheetCols').value) || 1);
+    const rows = Math.max(1, parseInt(document.getElementById('expSheetRows').value) || 1);
+    const outW = GRID_W * cols;
+    const outH = GRID_H * rows;
+    const capacity = cols * rows;
+    const warn = capacity < maxFrames ? `<br><span style="color:var(--danger);">⚠️ Cabem ${capacity} de ${maxFrames} frames</span>` : '';
+    box.innerHTML = `Quadro: <b>${GRID_W}×${GRID_H}px</b> | Total: <b>${maxFrames} frames</b><br>Resolução final: <b>${outW}×${outH} px</b> (${cols}×${rows})${warn}`;
+  }
+
   function exportSpritesheet() {
     commitSelection();
     const maxFrames = Math.max(...timelines.map(tl => tl.length));
+    const cols = Math.max(1, parseInt(document.getElementById('expSheetCols')?.value) || maxFrames);
+    const rows = Math.max(1, parseInt(document.getElementById('expSheetRows')?.value) || 1);
+
     const expCanvas = document.createElement('canvas');
-    expCanvas.width = GRID_W * maxFrames;
-    expCanvas.height = GRID_H;
+    expCanvas.width = GRID_W * cols;
+    expCanvas.height = GRID_H * rows;
     const eCtx = expCanvas.getContext('2d');
 
-    for (let fIdx = 0; fIdx < maxFrames; fIdx++) {
+    for (let fIdx = 0; fIdx < Math.min(maxFrames, cols * rows); fIdx++) {
+      const col = fIdx % cols;
+      const row = Math.floor(fIdx / cols);
+
       const fCanvas = document.createElement('canvas');
-      fCanvas.width = GRID_W; fCanvas.height = GRID_H;
+      fCanvas.width = GRID_W;
+      fCanvas.height = GRID_H;
       const fCtx = fCanvas.getContext('2d');
-      timelines.forEach(tl => {
-        if (tl[fIdx]) renderLayersToCtx(fCtx, tl[fIdx], 1, 1, 1);
+
+      timelines.forEach((tl, tlIdx) => {
+        if (timelineVisible[tlIdx] !== false && tl[fIdx]) {
+          const op = timelineOpacity[tlIdx] !== undefined ? timelineOpacity[tlIdx] : 1;
+          renderLayersToCtx(fCtx, tl[fIdx], 1, 1, op);
+        }
       });
-      eCtx.drawImage(fCanvas, fIdx * GRID_W, 0);
+
+      eCtx.drawImage(fCanvas, col * GRID_W, row * GRID_H);
     }
 
     const link = document.createElement('a');
-    link.download = `spritesheet_${GRID_W}x${GRID_H}.png`;
+    link.download = `spritesheet_${GRID_W}x${GRID_H}_${cols}x${rows}.png`;
     link.href = expCanvas.toDataURL();
     link.click();
+    document.getElementById('exportSheetModal').style.display = 'none';
   }
 
   function exportGIF() {
@@ -2316,8 +2373,11 @@
       fCtx.fillStyle = bgColor;
       fCtx.fillRect(0, 0, outW, outH);
 
-      timelines.forEach(tl => {
-        if (tl[fIdx]) renderLayersToCtx(fCtx, tl[fIdx], scale, scale, 1);
+      timelines.forEach((tl, tlIdx) => {
+        if (timelineVisible[tlIdx] !== false && tl[fIdx]) {
+          const op = timelineOpacity[tlIdx] !== undefined ? timelineOpacity[tlIdx] : 1;
+          renderLayersToCtx(fCtx, tl[fIdx], scale, scale, op);
+        }
       });
       gif.addFrame(fCtx, { copy: true, delay: delayMs });
     }
@@ -2357,7 +2417,10 @@
       fCanvas.height = GRID_H;
       const fCtx = fCanvas.getContext('2d');
       timelines.forEach((tl, tlIdx) => {
-        if (timelineVisible[tlIdx] !== false && tl[idx]) renderLayersToCtx(fCtx, tl[idx], 1, 1, 1);
+        if (timelineVisible[tlIdx] !== false && tl[idx]) {
+          const op = timelineOpacity[tlIdx] !== undefined ? timelineOpacity[tlIdx] : 1;
+          renderLayersToCtx(fCtx, tl[idx], 1, 1, op);
+        }
       });
 
       const dataUrl = fCanvas.toDataURL('image/png');
@@ -2486,11 +2549,26 @@
     event.target.value = '';
   }
 
+  function updateSheetSlicePreview() {
+    const box = document.getElementById('sheetSlicePreview');
+    if (!box || !tempSheetImg) return;
+    const cols = Math.max(1, parseInt(document.getElementById('sheetCols').value) || 1);
+    const rows = Math.max(1, parseInt(document.getElementById('sheetRows').value) || 1);
+    const cellW = Math.round(tempSheetImg.width / cols);
+    const cellH = Math.round(tempSheetImg.height / rows);
+    const total = cols * rows;
+    box.innerHTML = `Imagem: <b>${tempSheetImg.width}×${tempSheetImg.height}px</b><br>Tamanho de cada quadro: <b>${cellW}×${cellH} px</b> (${total} frames)`;
+  }
+
   function openSheetModal(event) {
     const file = event.target.files[0];
     if (!file) return;
     const img = new Image();
-    img.onload = () => { tempSheetImg = img; document.getElementById('sheetModal').style.display = 'flex'; };
+    img.onload = () => {
+      tempSheetImg = img;
+      document.getElementById('sheetModal').style.display = 'flex';
+      updateSheetSlicePreview();
+    };
     img.src = URL.createObjectURL(file);
     event.target.value = '';
   }
