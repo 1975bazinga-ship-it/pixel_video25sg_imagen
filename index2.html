@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<title>Pixel Art Studio ULTIMATE</title>
+<title>Pixel Editor 2027</title>
 <script src="gif.js"></script>
 <script src="jszip.min.js"></script>
 <style>
@@ -54,7 +54,7 @@
     background-color: var(--canvas-bg); image-rendering: pixelated; cursor: crosshair; box-shadow: 0 0 25px rgba(0,0,0,0.4);
   }
 
-  .right-panel { width: 250px; background: var(--panel); padding: 10px; border-radius: 8px; display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--border); }
+  .right-panel { width: 250px; background: var(--panel); padding: 10px; border-radius: 8px; display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--border); flex-shrink: 0; }
   .preview-box { display: flex; flex-direction: column; align-items: center; background: rgba(0,0,0,0.2); padding: 8px; border-radius: 6px; }
   canvas#previewCanvas { background: var(--canvas-bg); image-rendering: pixelated; border: 1px solid var(--border); margin-bottom: 6px; }
   .layers-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
@@ -215,9 +215,15 @@
           <input type="color" id="shapeFillColor" value="#89b4fa" title="Cor do recheio interno" style="width:22px; height:22px;" onchange="if(activeShape){ activeShape.fillColor = this.value; drawCanvas(); }">
         </div>
 
-        <div id="selectionActions" style="display:none; gap:4px; margin-top:6px;">
-          <button style="flex:1;" onclick="duplicateSelection()" title="Ctrl+D">📋 Duplicar</button>
-         <button class="success" style="flex:1;" onclick="commitSelection(); commitActiveShape(); commitWarpBox();" title="Enter">✅ Fixar</button>
+        <div id="selectionActions" style="display:none; flex-direction:column; gap:4px; margin-top:6px;">
+          <div style="display:flex; gap:4px;">
+            <button style="flex:1;" onclick="copySelection()" title="Copiar seleção (Ctrl+C)">📄 Copiar</button>
+            <button id="pasteBtn" style="flex:1;" onclick="pasteSelection()" title="Colar em qualquer frame ou linha (Ctrl+V)" disabled>📥 Colar</button>
+          </div>
+          <div style="display:flex; gap:4px;">
+            <button style="flex:1;" onclick="duplicateSelection()" title="Ctrl+D">📋 Duplicar</button>
+            <button class="success" style="flex:1;" onclick="commitSelection(); commitActiveShape(); commitWarpBox();" title="Enter">✅ Fixar</button>
+          </div>
         </div>
       </div>
 
@@ -407,6 +413,8 @@
   function init() {
     frames = [createNewFrame(GRID_W, GRID_H)];
     timelines = [frames];
+    timelineVisible = Array.of(true);
+    timelineOpacity = Array.of(1);
     activeTimeline = 0;
     updateCanvasDimensions();
     saveState();
@@ -505,6 +513,8 @@
     const key = e.key.toLowerCase();
     if (e.ctrlKey && key === 'z') { e.preventDefault(); undo(); return; }
     if (e.ctrlKey && key === 'y') { e.preventDefault(); redo(); return; }
+    if (e.ctrlKey && key === 'c' && selection) { e.preventDefault(); copySelection(); return; }
+    if (e.ctrlKey && key === 'v' && clipboardSelection) { e.preventDefault(); pasteSelection(); return; }
     if (e.ctrlKey && key === 'd' && selection) { e.preventDefault(); duplicateSelection(); return; }
     if (key === 'enter') {
       if (selection) commitSelection();
@@ -571,7 +581,7 @@
     document.getElementById('textToolBox').style.display = (t === 'text') ? 'flex' : 'none';
     document.getElementById('dissolveOptionsBox').style.display = (t === 'dissolve') ? 'flex' : 'none';
     document.getElementById('warpSmoothBox').style.display = (t === 'warp') ? 'flex' : 'none';
-    document.getElementById('selectionActions').style.display = (t === 'select' || t === 'wand' || t === 'text' || activeShape || warpBox) ? 'flex' : 'none';
+    document.getElementById('selectionActions').style.display = (t === 'select' || t === 'wand' || t === 'text' || activeShape || warpBox || clipboardSelection) ? 'flex' : 'none';
     if (t === 'text') updateTextPreview();
     drawCanvas();
   }
@@ -605,7 +615,8 @@
     selection = null;
     frames = [createNewFrame(GRID_W, GRID_H)];
     timelines = [frames];
-    timelineVisible = [true];
+    timelineVisible = Array.of(true);
+    timelineOpacity = Array.of(1);
     activeTimeline = 0;
     currentFrame = 0;
     currentLayer = 0;
@@ -1211,6 +1222,49 @@
     selection = null;
     drawCanvas();
     saveState();
+  }
+
+  let clipboardSelection = null;
+
+  function copySelection() {
+    if (!selection) return;
+    // Se a seleção ainda não foi recortada da grade, lê os pixels sem apagá-los do desenho original
+    if (!selection.pixels) {
+      const grid = frames[currentFrame][currentLayer].grid;
+      const copiedPixels = Array(selection.h).fill().map(() => Array(selection.w).fill(null));
+      for (let sy = 0; sy < selection.h; sy++) {
+        for (let sx = 0; sx < selection.w; sx++) {
+          const gx = selection.x + sx, gy = selection.y + sy;
+          if (gx >= 0 && gx < GRID_W && gy >= 0 && gy < GRID_H) {
+            copiedPixels[sy][sx] = grid[gy][gx];
+          }
+        }
+      }
+      clipboardSelection = { x: selection.x, y: selection.y, w: selection.w, h: selection.h, pixels: copiedPixels };
+    } else {
+      clipboardSelection = JSON.parse(JSON.stringify(selection));
+    }
+
+    const pasteBtn = document.getElementById('pasteBtn');
+    if (pasteBtn) pasteBtn.disabled = false;
+  }
+
+  function pasteSelection() {
+    if (!clipboardSelection) return;
+    commitSelection();
+
+    // Muda automaticamente para a ferramenta Selecionar para permitir arrastar e posicionar a cópia
+    if (currentTool !== 'select') {
+      currentTool = 'select';
+      document.querySelectorAll('.tools-grid button').forEach(b => b.classList.remove('active'));
+      document.getElementById('tool-select').classList.add('active');
+    }
+
+    selection = JSON.parse(JSON.stringify(clipboardSelection));
+    selection.x = Math.max(0, Math.min(GRID_W - selection.w, selection.x));
+    selection.y = Math.max(0, Math.min(GRID_H - selection.h, selection.y));
+    document.getElementById('selectionActions').style.display = 'flex';
+    drawCanvas();
   }
 
   function duplicateSelection() {
@@ -2195,14 +2249,15 @@
   }
 
   function addFrame() {
-    // Guarda cópia da caixa de deformação OU da forma editável (Linha, Retângulo, Círculo) ativa
+    // Guarda cópia da seleção flutuante, caixa de deformação OU forma editável ativa
     const ongoingWarp = warpBox ? JSON.parse(JSON.stringify(warpBox)) : null;
     const ongoingShape = activeShape ? JSON.parse(JSON.stringify(activeShape)) : null;
+    const ongoingSelection = (selection && selection.pixels) ? JSON.parse(JSON.stringify(selection)) : null;
 
-    // 1. Copia a base limpa do frame atual (antes de gravar a forma/deformação flutuante)
+    // 1. Copia a base limpa do frame atual (antes de gravar a seleção/forma/deformação flutuante)
     const cleanBaseFrame = JSON.parse(JSON.stringify(frames[currentFrame]));
 
-    // 2. Fixa a forma/deformação atual no frame anterior antes de avançar
+    // 2. Fixa a seleção/forma/deformação atual no frame anterior antes de avançar
     commitSelection();
 
     // 3. Insere o novo frame limpo e pula para ele
@@ -2210,13 +2265,20 @@
     timelines[activeTimeline] = frames;
     currentFrame++;
 
-    // 4. Restaura a mesma forma ou caixa de deformação flutuante no novo frame para continuar animando
+    // 4. Restaura a mesma seleção, forma ou caixa de deformação flutuante no novo frame
+    if (ongoingSelection) {
+      selection = ongoingSelection;
+      document.getElementById('selectionActions').style.display = 'flex';
+    }
     if (ongoingWarp) {
       warpBox = ongoingWarp;
       document.getElementById('selectionActions').style.display = 'flex';
     }
     if (ongoingShape) {
       activeShape = ongoingShape;
+      document.getElementById('selectionActions').style.display = 'flex';
+    }
+    if (clipboardSelection) {
       document.getElementById('selectionActions').style.display = 'flex';
     }
 
