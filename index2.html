@@ -2503,15 +2503,54 @@
     const rows = Math.max(1, parseInt(document.getElementById('sheetRows').value) || 1);
     const cellW = tempSheetImg.width / cols;
     const cellH = tempSheetImg.height / rows;
-    const newFrames = [];
 
+    // 1. Ajusta a grade automaticamente para o tamanho exato de cada quadro fatiado (limitado a 256x256)
+    const targetW = Math.max(1, Math.min(256, Math.round(cellW)));
+    const targetH = Math.max(1, Math.min(256, Math.round(cellH)));
+
+    if (targetW !== GRID_W || targetH !== GRID_H) {
+      GRID_W = targetW;
+      GRID_H = targetH;
+
+      const gridSel = document.getElementById('gridSizeSelect');
+      const customBox = document.getElementById('customGridBox');
+      const presetVal = `${GRID_W}x${GRID_H}`;
+      if (gridSel) {
+        if (Array.from(gridSel.options).some(o => o.value === presetVal)) {
+          gridSel.value = presetVal;
+          if (customBox) customBox.style.display = 'none';
+        } else {
+          gridSel.value = 'custom';
+          if (customBox) customBox.style.display = 'flex';
+          const cw = document.getElementById('customGridW');
+          const ch = document.getElementById('customGridH');
+          if (cw) cw.value = GRID_W;
+          if (ch) ch.value = GRID_H;
+        }
+      }
+      updateCanvasDimensions();
+    }
+
+    // 2. Fatia cada quadro já na resolução nativa da célula
+    const newFrames = [];
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        newFrames.push([{ name: 'Camada 1', visible: true, blend: 'source-over', grid: imageToGrid(tempSheetImg, c * cellW, r * cellH, cellW, cellH) }]);
+        newFrames.push([
+          { name: 'Camada 1', visible: true, blend: 'source-over', grid: imageToGrid(tempSheetImg, c * cellW, r * cellH, cellW, cellH) }
+        ]);
       }
     }
-    frames = newFrames; currentFrame = 0; currentLayer = 0; selection = null;
-    closeSheetModal(); updateUI(); saveState();
+
+    frames = newFrames;
+    timelines[activeTimeline] = frames;
+    currentFrame = 0;
+    currentLayer = 0;
+    selection = null;
+    activeShape = null;
+    warpBox = null;
+    closeSheetModal();
+    updateUI();
+    saveState();
   }
 
   function openSaveModal() {
