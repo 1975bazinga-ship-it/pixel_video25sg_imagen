@@ -184,6 +184,21 @@
           <input type="range" id="brushSizeSlider" min="1" max="16" value="1" oninput="brushSize = parseInt(this.value, 10); document.getElementById('brushSizeLabel').innerText = brushSize + 'px';" style="width:100%; cursor:pointer; accent-color:var(--accent);">
         </div>
 
+        <div id="dissolveOptionsBox" style="display:none; align-items:center; justify-content:space-between; margin-top:6px; background:rgba(0,0,0,0.22); padding:5px 8px; border-radius:5px; border:1px solid var(--border);">
+          <label style="font-size:11px; font-weight:600; display:flex; align-items:center; gap:5px; cursor:pointer;" title="Desmarcado: espalha as próprias cores do desenho. Marcado: pinta com a cor da paleta.">
+            <input type="checkbox" id="dissolveUsePaletteCheck"> Usar cor da paleta
+          </label>
+        </div>
+
+        <div id="warpSmoothBox" style="display:none; flex-direction:column; gap:5px; margin-top:6px; background:rgba(0,0,0,0.22); padding:6px 8px; border-radius:5px; border:1px solid var(--border);">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <label for="warpSmoothSlider" style="font-size:11px; font-weight:600;">Força Deformação:</label>
+            <span id="warpSmoothLabel" style="font-size:11px; font-family:monospace; font-weight:bold;">10 (Livre)</span>
+          </div>
+          <input type="range" id="warpSmoothSlider" min="1" max="10" value="10" oninput="updateWarpSmoothness(parseInt(this.value, 10))" style="width:100%; cursor:pointer; accent-color:#fab387;">
+          <button onclick="resetWarpBox()" style="font-size:11px; padding:3px 6px; margin-top:2px;" title="Voltar o recorte à forma original">↺ Resetar Deformação</button>
+        </div>
+
 
         <div style="display:flex; align-items:center; justify-content:space-between; margin-top:6px; background:rgba(0,0,0,0.18); padding:5px 8px; border-radius:5px;">
           <label style="font-size:11px; font-weight:600; display:flex; align-items:center; gap:5px; cursor:pointer;">
@@ -494,6 +509,8 @@
     document.querySelectorAll('.tools-grid button').forEach(b => b.classList.remove('active'));
     document.getElementById('tool-' + t).classList.add('active');
     document.getElementById('textToolBox').style.display = (t === 'text') ? 'flex' : 'none';
+    document.getElementById('dissolveOptionsBox').style.display = (t === 'dissolve') ? 'flex' : 'none';
+    document.getElementById('warpSmoothBox').style.display = (t === 'warp') ? 'flex' : 'none';
     document.getElementById('selectionActions').style.display = (t === 'select' || t === 'wand' || t === 'text' || activeShape || warpBox) ? 'flex' : 'none';
     if (t === 'text') updateTextPreview();
     drawCanvas();
@@ -638,16 +655,59 @@
   }
 
   function applyDissolveAt(cx, cy, grid, color) {
+    const usePalette = document.getElementById('dissolveUsePaletteCheck')?.checked || false;
     const radius = Math.max(1, brushSize);
     const offset = Math.floor(radius / 2);
-    const chance = radius === 1 ? 0.65 : 0.32;
-    for (let dy = 0; dy < radius; dy++) {
-      for (let dx = 0; dx < radius; dx++) {
-        const px = cx - offset + dx;
-        const py = cy - offset + dy;
-        if (px >= 0 && px < GRID_W && py >= 0 && py < GRID_H && Math.random() < chance) {
-          grid[py][px] = color;
+
+    if (usePalette) {
+      // Modo Paleta: espalha a cor selecionada
+      const chance = radius === 1 ? 0.65 : 0.32;
+      for (let dy = 0; dy < radius; dy++) {
+        for (let dx = 0; dx < radius; dx++) {
+          const px = cx - offset + dx;
+          const py = cy - offset + dy;
+          if (px >= 0 && px < GRID_W && py >= 0 && py < GRID_H && Math.random() < chance) {
+            grid[py][px] = color;
+          }
         }
+      }
+    } else {
+      // Modo Imagem: coleta os pixels existentes na área e dispersa/mistura suas próprias cores
+      const areaCoords = [];
+      for (let dy = 0; dy < radius; dy++) {
+        for (let dx = 0; dx < radius; dx++) {
+          const px = cx - offset + dx;
+          const py = cy - offset + dy;
+          if (px >= 0 && px < GRID_W && py >= 0 && py < GRID_H) {
+            areaCoords.push({ x: px, y: py });
+          }
+        }
+      }
+      if (areaCoords.length === 0) return;
+
+      // Se espessura = 1, pega vizinhos imediatos para misturar
+      if (areaCoords.length === 1) {
+        const neighbors = [
+          { x: cx - 1, y: cy }, { x: cx + 1, y: cy },
+          { x: cx, y: cy - 1 }, { x: cx, y: cy + 1 }
+        ].filter(p => p.x >= 0 && p.x < GRID_W && p.y >= 0 && p.y < GRID_H);
+        if (neighbors.length > 0 && Math.random() < 0.7) {
+          const pick = neighbors[Math.floor(Math.random() * neighbors.length)];
+          const temp = grid[cy][cx];
+          grid[cy][cx] = grid[pick.y][pick.x];
+          grid[pick.y][pick.x] = temp;
+        }
+        return;
+      }
+
+      // Troca pixels aleatórios dentro da área para dissolver mantendo as cores originais
+      const swaps = Math.max(1, Math.floor(areaCoords.length * 0.35));
+      for (let s = 0; s < swaps; s++) {
+        const a = areaCoords[Math.floor(Math.random() * areaCoords.length)];
+        const b = areaCoords[Math.floor(Math.random() * areaCoords.length)];
+        const temp = grid[a.y][a.x];
+        grid[a.y][a.x] = grid[b.y][b.x];
+        grid[b.y][b.x] = temp;
       }
     }
   }
@@ -1106,7 +1166,22 @@
     drawCanvas();
   }
 
-    // --- RECORTAR COM DEFORMAÇÃO (4 CANTOS LIVRES) ---
+    // --- RECORTAR COM DEFORMAÇÃO (1 A 10 SUAVE / LIVRE) ---
+  let warpStrength = 10;
+
+  function updateWarpSmoothness(val) {
+    warpStrength = val;
+    const lbl = document.getElementById('warpSmoothLabel');
+    if (lbl) lbl.innerText = val === 10 ? '10 (Livre)' : (val === 1 ? '1 (Suave)' : val);
+    if (warpBox) drawCanvas();
+  }
+
+  function resetWarpBox() {
+    if (!warpBox) return;
+    warpBox.corners = warpBox.origCorners.map(c => ({ ...c }));
+    drawCanvas();
+  }
+
   function initWarpFromRect(x, y, w, h) {
     const grid = frames[currentFrame][currentLayer].grid;
     const pixels = Array(h).fill().map(() => Array(w).fill(null));
@@ -1122,34 +1197,51 @@
       }
     }
     if (!hasAny) return null;
+    const initialCorners = [
+      { x: x, y: y },
+      { x: x + w - 1, y: y },
+      { x: x + w - 1, y: y + h - 1 },
+      { x: x, y: y + h - 1 }
+    ];
     return {
       w, h, pixels,
-      // 4 cantos: 0=Topo-Esq, 1=Topo-Dir, 2=Base-Dir, 3=Base-Esq
-      corners: [
-        { x: x, y: y },
-        { x: x + w - 1, y: y },
-        { x: x + w - 1, y: y + h - 1 },
-        { x: x, y: y + h - 1 }
-      ],
+      origCorners: initialCorners.map(c => ({ ...c })),
+      corners: initialCorners.map(c => ({ ...c })),
       dragMode: null,
       dragIndex: -1,
       lastMouse: null
     };
   }
 
+  function getEffectiveWarpCorners(wb) {
+    const factor = warpStrength / 10; // 0.1 (suave, preserva bordas) até 1.0 (10 = livre)
+    return wb.corners.map((c, idx) => {
+      const orig = wb.origCorners[idx];
+      return {
+        x: orig.x + (c.x - orig.x) * factor,
+        y: orig.y + (c.y - orig.y) * factor
+      };
+    });
+  }
+
   function getWarpedPixelsList(wb) {
     const out = new Map();
-    const [c0, c1, c2, c3] = wb.corners;
-    const stepsU = Math.max(wb.w * 3, Math.ceil(Math.max(Math.hypot(c1.x - c0.x, c1.y - c0.y), Math.hypot(c2.x - c3.x, c2.y - c3.y)) * 3) + 1);
-    const stepsV = Math.max(wb.h * 3, Math.ceil(Math.max(Math.hypot(c3.x - c0.x, c3.y - c0.y), Math.hypot(c2.x - c1.x, c2.y - c1.y)) * 3) + 1);
+    const [c0, c1, c2, c3] = getEffectiveWarpCorners(wb);
+
+    // Superamostragem adaptativa suave: evita buracos e mantém as bordas contínuas
+    const edgeW = Math.max(Math.hypot(c1.x - c0.x, c1.y - c0.y), Math.hypot(c2.x - c3.x, c2.y - c3.y));
+    const edgeH = Math.max(Math.hypot(c3.x - c0.x, c3.y - c0.y), Math.hypot(c2.x - c1.x, c2.y - c1.y));
+    const stepsU = Math.max(wb.w * 4, Math.ceil(edgeW * 4) + 1);
+    const stepsV = Math.max(wb.h * 4, Math.ceil(edgeH * 4) + 1);
 
     for (let iv = 0; iv <= stepsV; iv++) {
       const v = iv / stepsV;
-      const sy = Math.min(wb.h - 1, Math.floor(v * wb.h));
+      // Quando warpStrength < 10, aplica curva de suavização nas bordas externas para não quebrar o contorno
+      const smoothV = warpStrength < 10 ? Math.min(wb.h - 1, Math.max(0, Math.round(v * (wb.h - 1)))) : Math.min(wb.h - 1, Math.floor(v * wb.h));
       for (let iu = 0; iu <= stepsU; iu++) {
         const u = iu / stepsU;
-        const sx = Math.min(wb.w - 1, Math.floor(u * wb.w));
-        const col = wb.pixels[sy][sx];
+        const smoothU = warpStrength < 10 ? Math.min(wb.w - 1, Math.max(0, Math.round(u * (wb.w - 1)))) : Math.min(wb.w - 1, Math.floor(u * wb.w));
+        const col = wb.pixels[smoothV][smoothU];
         if (!col) continue;
 
         const topX = c0.x + (c1.x - c0.x) * u;
@@ -1165,6 +1257,27 @@
     return Array.from(out.values());
   }
 
+  function getWarpRotateHandles(wb) {
+    const cx = wb.corners.reduce((s, c) => s + c.x, 0) / 4;
+    const cy = wb.corners.reduce((s, c) => s + c.y, 0) / 4;
+    const handles = [];
+    for (let i = 0; i < 4; i++) {
+      const cA = wb.corners[i];
+      const cB = wb.corners[(i + 1) % 4];
+      const mx = (cA.x + cB.x) / 2;
+      const my = (cA.y + cB.y) / 2;
+      let vx = mx - cx;
+      let vy = my - cy;
+      const len = Math.hypot(vx, vy) || 1;
+      // Posiciona a alça verde a 1.8 unidades para fora da bolinha azul
+      handles.push({
+        x: mx + (vx / len) * 1.8,
+        y: my + (vy / len) * 1.8
+      });
+    }
+    return handles;
+  }
+  
   function drawWarpBox(targetCtx, wb, pW, pH) {
     getWarpedPixelsList(wb).forEach(p => {
       if (p.x >= 0 && p.x < GRID_W && p.y >= 0 && p.y < GRID_H) {
@@ -1188,6 +1301,35 @@
     targetCtx.stroke();
     targetCtx.setLineDash([]);
 
+    // 4 alças circulares azuis (meio dos lados) + 4 alças verdes externas (rotação)
+    const rotHandles = getWarpRotateHandles(wb);
+    for (let i = 0; i < 4; i++) {
+      const cA = wb.corners[i];
+      const cB = wb.corners[(i + 1) % 4];
+      const mx = ((cA.x + cB.x) / 2 + 0.5) * pW;
+      const my = ((cA.y + cB.y) / 2 + 0.5) * pH;
+
+      // Bolinha azul (puxar lateral)
+      targetCtx.fillStyle = '#89b4fa';
+      targetCtx.strokeStyle = '#11111b';
+      targetCtx.lineWidth = 1.5;
+      targetCtx.beginPath();
+      targetCtx.arc(mx, my, 4.5, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.stroke();
+
+      // Quadrado verde externo (rotação)
+      const rh = rotHandles[i];
+      const rx = (rh.x + 0.5) * pW;
+      const ry = (rh.y + 0.5) * pH;
+      targetCtx.fillStyle = '#a6e3a1';
+      targetCtx.strokeStyle = '#11111b';
+      targetCtx.lineWidth = 1.5;
+      targetCtx.fillRect(rx - 4.5, ry - 4.5, 9, 9);
+      targetCtx.strokeRect(rx - 4.5, ry - 4.5, 9, 9);
+    }
+
+    // 4 alças quadradas nos cantos para distorcer livremente cada ponta
     wb.corners.forEach(c => {
       const px = (c.x + 0.5) * pW;
       const py = (c.y + 0.5) * pH;
@@ -1197,6 +1339,16 @@
       targetCtx.fillRect(px - 5, py - 5, 10, 10);
       targetCtx.strokeRect(px - 5, py - 5, 10, 10);
     });
+
+    // Alça quadrada verde no CENTRO (gira o objeto inteiro)
+    const centerX = (wb.corners.reduce((s, c) => s + c.x, 0) / 4 + 0.5) * pW;
+    const centerY = (wb.corners.reduce((s, c) => s + c.y, 0) / 4 + 0.5) * pH;
+    targetCtx.fillStyle = '#40a02b';
+    targetCtx.strokeStyle = '#11111b';
+    targetCtx.lineWidth = 1.5;
+    targetCtx.fillRect(centerX - 5, centerY - 5, 10, 10);
+    targetCtx.strokeRect(centerX - 5, centerY - 5, 10, 10);
+
     targetCtx.restore();
   }
 
@@ -1374,12 +1526,52 @@
 
     if (currentTool === 'warp') {
       if (warpBox) {
+        // 1. Verifica clique nos 4 cantos (distorce canto)
         const cIdx = warpBox.corners.findIndex(c => Math.hypot(c.x - x, c.y - y) <= 1.5);
         if (cIdx !== -1) {
           warpBox.dragMode = 'corner';
           warpBox.dragIndex = cIdx;
           return;
         }
+        // 1.4 Verifica clique na alça verde CENTRAL (gira o objeto inteiro)
+        const centerX = warpBox.corners.reduce((s, c) => s + c.x, 0) / 4;
+        const centerY = warpBox.corners.reduce((s, c) => s + c.y, 0) / 4;
+        if (Math.hypot(centerX - x, centerY - y) <= 1.3) {
+          warpBox.dragMode = 'rotateAll';
+          warpBox.rotCenter = { x: centerX, y: centerY };
+          warpBox.lastAngle = Math.atan2(y - centerY, x - centerX);
+          return;
+        }
+
+        // 1.5 Verifica clique nas 4 alças verdes externas (gira SOMENTE aquele lado)
+        const rotHandles = getWarpRotateHandles(warpBox);
+        const rIdx = rotHandles.findIndex(rh => Math.hypot(rh.x - x, rh.y - y) <= 1.5);
+        if (rIdx !== -1) {
+          const cA = warpBox.corners[rIdx];
+          const cB = warpBox.corners[(rIdx + 1) % 4];
+          const midX = (cA.x + cB.x) / 2;
+          const midY = (cA.y + cB.y) / 2;
+          warpBox.dragMode = 'rotateEdge';
+          warpBox.dragIndex = rIdx;
+          warpBox.rotCenter = { x: midX, y: midY };
+          warpBox.lastAngle = Math.atan2(y - midY, x - midX);
+          return;
+        }
+
+        // 2. Verifica clique no meio das 4 laterais (puxa o lado inteiro)
+        for (let i = 0; i < 4; i++) {
+          const cA = warpBox.corners[i];
+          const cB = warpBox.corners[(i + 1) % 4];
+          const mx = (cA.x + cB.x) / 2;
+          const my = (cA.y + cB.y) / 2;
+          if (Math.hypot(mx - x, my - y) <= 1.3) {
+            warpBox.dragMode = 'edge';
+            warpBox.dragIndex = i;
+            warpBox.lastMouse = { x, y };
+            return;
+          }
+        }
+        // 3. Verifica clique dentro da caixa (move o recorte inteiro)
         if (isPointInPolygon(x, y, warpBox.corners) || getWarpedPixelsList(warpBox).some(p => p.x === x && p.y === y)) {
           warpBox.dragMode = 'move';
           warpBox.lastMouse = { x, y };
@@ -1492,9 +1684,21 @@
         else if (overBody) canvas.style.cursor = 'move';      // Cruzeta / Arrastar objeto
         else canvas.style.cursor = 'crosshair';
       } else if (warpBox && currentTool === 'warp') {
+        const cX = warpBox.corners.reduce((s, c) => s + c.x, 0) / 4;
+        const cY = warpBox.corners.reduce((s, c) => s + c.y, 0) / 4;
+        const overCenterRot = Math.hypot(cX - x, cY - y) <= 1.3;
         const overCorner = warpBox.corners.some(c => Math.hypot(c.x - x, c.y - y) <= 1.5);
+        const overRot = overCenterRot || getWarpRotateHandles(warpBox).some(rh => Math.hypot(rh.x - x, rh.y - y) <= 1.5);
+        let overEdge = false;
+        for (let i = 0; i < 4; i++) {
+          const mx = (warpBox.corners[i].x + warpBox.corners[(i + 1) % 4].x) / 2;
+          const my = (warpBox.corners[i].y + warpBox.corners[(i + 1) % 4].y) / 2;
+          if (Math.hypot(mx - x, my - y) <= 1.3) { overEdge = true; break; }
+        }
         const overWarp = isPointInPolygon(x, y, warpBox.corners) || getWarpedPixelsList(warpBox).some(p => p.x === x && p.y === y);
         if (overCorner) canvas.style.cursor = 'nwse-resize';
+        else if (overRot) canvas.style.cursor = 'grab';
+        else if (overEdge) canvas.style.cursor = 'pointer';
         else if (overWarp) canvas.style.cursor = 'move';
         else canvas.style.cursor = 'crosshair';
       } else if (currentTool === 'move') {
@@ -1538,10 +1742,60 @@
       if (warpBox && warpBox.dragMode) {
         if (warpBox.dragMode === 'corner') {
           warpBox.corners[warpBox.dragIndex] = { x: cx, y: cy };
+        } else if (warpBox.dragMode === 'edge') {
+          const dx = cx - warpBox.lastMouse.x;
+          const dy = cy - warpBox.lastMouse.y;
+          const idxA = warpBox.dragIndex;
+          const idxB = (idxA + 1) % 4;
+          warpBox.corners[idxA].x += dx;
+          warpBox.corners[idxA].y += dy;
+          warpBox.corners[idxB].x += dx;
+          warpBox.corners[idxB].y += dy;
+          warpBox.lastMouse = { x: cx, y: cy };
+               } else if (warpBox.dragMode === 'rotateAll') {
+          const { x: centerX, y: centerY } = warpBox.rotCenter;
+          const curAngle = Math.atan2(y - centerY, x - centerX);
+          const delta = curAngle - warpBox.lastAngle;
+          const cos = Math.cos(delta);
+          const sin = Math.sin(delta);
+
+          const rotatePt = (pt) => {
+            const dx = pt.x - centerX;
+            const dy = pt.y - centerY;
+            pt.x = centerX + dx * cos - dy * sin;
+            pt.y = centerY + dx * sin + dy * cos;
+          };
+
+          warpBox.corners.forEach(rotatePt);
+          warpBox.origCorners.forEach(rotatePt);
+          warpBox.lastAngle = curAngle;
+          canvas.style.cursor = 'grabbing';
+        } else if (warpBox.dragMode === 'rotateEdge') {
+          const { x: midX, y: midY } = warpBox.rotCenter;
+          const curAngle = Math.atan2(y - midY, x - midX);
+          const delta = curAngle - warpBox.lastAngle;
+          const cos = Math.cos(delta);
+          const sin = Math.sin(delta);
+
+          const rotateSidePt = (pt) => {
+            const dx = pt.x - midX;
+            const dy = pt.y - midY;
+            pt.x = midX + dx * cos - dy * sin;
+            pt.y = midY + dx * sin + dy * cos;
+          };
+
+          // Gira apenas os 2 cantos que formam o lado selecionado; o lado oposto fica parado!
+          const idxA = warpBox.dragIndex;
+          const idxB = (idxA + 1) % 4;
+          rotateSidePt(warpBox.corners[idxA]);
+          rotateSidePt(warpBox.corners[idxB]);
+          warpBox.lastAngle = curAngle;
+          canvas.style.cursor = 'grabbing';
         } else if (warpBox.dragMode === 'move') {
           const dx = cx - warpBox.lastMouse.x;
           const dy = cy - warpBox.lastMouse.y;
           warpBox.corners.forEach(c => { c.x += dx; c.y += dy; });
+          warpBox.origCorners.forEach(c => { c.x += dx; c.y += dy; });
           warpBox.lastMouse = { x: cx, y: cy };
         }
         drawCanvas();
@@ -1882,10 +2136,26 @@
   }
 
   function addFrame() {
+    // Se houver uma caixa de deformação ativa, guarda uma cópia dela para continuar animando no próximo frame
+    const ongoingWarp = warpBox ? JSON.parse(JSON.stringify(warpBox)) : null;
+
+    // 1. Copia a base do frame atual (sem a deformação gravada, para o novo frame não ficar com o desenho duplicado)
+    const cleanBaseFrame = JSON.parse(JSON.stringify(frames[currentFrame]));
+
+    // 2. Fixa a seleção/deformação no frame anterior antes de avançar
     commitSelection();
-    frames.splice(currentFrame + 1, 0, JSON.parse(JSON.stringify(frames[currentFrame])));
+
+    // 3. Insere o novo frame limpo (onde o objeto ainda está recortado) e pula para ele
+    frames.splice(currentFrame + 1, 0, cleanBaseFrame);
     timelines[activeTimeline] = frames;
     currentFrame++;
+
+    // 4. Restaura a mesma caixa de deformação flutuante no novo frame para continuar animando
+    if (ongoingWarp) {
+      warpBox = ongoingWarp;
+      document.getElementById('selectionActions').style.display = 'flex';
+    }
+
     updateUI();
     saveState();
   }
