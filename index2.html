@@ -185,11 +185,14 @@
         </div>
 
         <div style="display:flex; flex-direction:column; gap:4px; margin-top:8px; background:rgba(0,0,0,0.18); padding:6px 8px; border-radius:5px;">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <label for="brushSizeSlider" style="font-size:11px; font-weight:600;">Espessura:</label>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
+            <label style="font-size:11px; font-weight:600; display:flex; align-items:center; gap:3px; cursor:pointer;" title="Marcado: ponta redonda e traço suave independente. Desmarcado: bloco quadrado sólido.">
+              <input type="checkbox" id="smoothStrokeCheck" checked onchange="if(activeShape) drawCanvas();"> Suave
+            </label>
+            <label for="brushSizeSlider" style="font-size:11px; font-weight:600; opacity:0.85;">Espessura:</label>
             <span id="brushSizeLabel" style="font-size:11px; font-family:monospace; font-weight:bold;">1px</span>
           </div>
-          <input type="range" id="brushSizeSlider" min="1" max="16" value="1" oninput="brushSize = parseInt(this.value, 10); document.getElementById('brushSizeLabel').innerText = brushSize + 'px';" style="width:100%; cursor:pointer; accent-color:var(--accent);">
+          <input type="range" id="brushSizeSlider" min="1" max="16" value="1" oninput="brushSize = parseInt(this.value, 10); document.getElementById('brushSizeLabel').innerText = brushSize + 'px'; if(activeShape) drawCanvas();" style="width:100%; cursor:pointer; accent-color:var(--accent);">
         </div>
 
         <div id="dissolveOptionsBox" style="display:none; align-items:center; justify-content:space-between; margin-top:6px; background:rgba(0,0,0,0.22); padding:5px 8px; border-radius:5px; border:1px solid var(--border);">
@@ -711,11 +714,27 @@
     drawCanvas();
     saveState();
   }
-  // --- AUXILIAR DE ESPESSURA E DISSOLVER ---
+  // --- AUXILIAR DE ESPESSURA (SUAVE REDONDO VS BLOCO QUADRADO) E DISSOLVER ---
   function applyBrushAt(cx, cy, cb) {
+    if (brushSize <= 1) {
+      if (cx >= 0 && cx < GRID_W && cy >= 0 && cy < GRID_H) cb(cx, cy);
+      return;
+    }
+
+    const isSmooth = document.getElementById('smoothStrokeCheck')?.checked ?? true;
     const offset = Math.floor(brushSize / 2);
+    const center = (brushSize - 1) / 2;
+    // Raio circular calibrado para eliminar pontas quadradas duras em qualquer espessura
+    const maxRadius = (brushSize / 2) + (brushSize === 2 ? 0.15 : 0.05);
+
     for (let dy = 0; dy < brushSize; dy++) {
       for (let dx = 0; dx < brushSize; dx++) {
+        if (isSmooth) {
+          const dist = Math.hypot(dx - center, dy - center);
+          // Em espessura 2px suave, evita o bloco quadrado 2x2 fechado, deixando apenas 3 pixels em L suave ou ponta redonda
+          if (brushSize === 2 && dx === 1 && dy === 1) continue;
+          if (dist > maxRadius) continue;
+        }
         const px = cx - offset + dx;
         const py = cy - offset + dy;
         if (px >= 0 && px < GRID_W && py >= 0 && py < GRID_H) {
@@ -1083,7 +1102,8 @@
         getShapePoints('line', Math.round(p0.x), Math.round(p0.y), Math.round(p1.x), Math.round(p1.y))
           .forEach(p => pixelSet.set(`${p.x},${p.y}`, p));
       } else {
-        const steps = Math.max(20, Math.ceil(Math.hypot(p1.x - p0.x, p1.y - p0.y) * 3));
+        const arcLen = Math.hypot(ctrl.x - p0.x, ctrl.y - p0.y) + Math.hypot(p1.x - ctrl.x, p1.y - ctrl.y);
+        const steps = Math.max(40, Math.ceil(arcLen * 6));
         for (let s = 0; s <= steps; s++) {
           const t = s / steps;
           const x = Math.round((1 - t) * (1 - t) * p0.x + 2 * (1 - t) * t * ctrl.x + t * t * p1.x);
