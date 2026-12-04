@@ -156,15 +156,15 @@
         <h4>Ferramentas</h4>
         <div class="tools-grid">
           <button id="tool-pen" class="active" onclick="setTool('pen')"><span>✏️ Lápis</span><span class="shortcut">B</span></button>
+          <button id="tool-move" onclick="setTool('move')"><span>✥ Organizar</span><span class="shortcut">V</span></button>
+          <button id="tool-line" onclick="setTool('line')"><span>📏 Linha</span><span class="shortcut">L</span></button>
           <button id="tool-eraser" onclick="setTool('eraser')"><span>🧽 Borracha</span><span class="shortcut">E</span></button>
+          <button id="tool-rect" onclick="setTool('rect')"><span>⬜ Retâng.</span><span class="shortcut">R</span></button>
+          <button id="tool-select" onclick="setTool('select')"><span>⬚ Selecionar</span><span class="shortcut">M</span></button>
+          <button id="tool-circle" onclick="setTool('circle')"><span>⭕ Círculo</span><span class="shortcut">C</span></button>
+          <button id="tool-wand" onclick="setTool('wand')"><span>🪄 Varinha</span><span class="shortcut">W</span></button>
           <button id="tool-fill" onclick="setTool('fill')"><span>🪣 Balde</span><span class="shortcut">G</span></button>
           <button id="tool-picker" onclick="setTool('picker')"><span>💉 Gotas</span><span class="shortcut">I</span></button>
-          <button id="tool-line" onclick="setTool('line')"><span>📏 Linha</span><span class="shortcut">L</span></button>
-          <button id="tool-rect" onclick="setTool('rect')"><span>⬜ Retâng.</span><span class="shortcut">R</span></button>
-          <button id="tool-circle" onclick="setTool('circle')"><span>⭕ Círculo</span><span class="shortcut">C</span></button>
-          <button id="tool-select" onclick="setTool('select')"><span>⬚ Selecionar</span><span class="shortcut">M</span></button>
-          <button id="tool-move" onclick="setTool('move')"><span>✥ Organizar</span><span class="shortcut">V</span></button>
-          <button id="tool-wand" onclick="setTool('wand')"><span>🪄 Varinha</span><span class="shortcut">W</span></button>
           <button id="tool-dissolve" onclick="setTool('dissolve')" style="grid-column: span 2;"><span>🌫️ Dissolver (Spray)</span><span class="shortcut">D</span></button>
           <button id="tool-warp" onclick="setTool('warp')" style="grid-column: span 2;"><span>✂️ Recortar c/ Deformação</span><span class="shortcut">T</span></button>
           <button id="tool-text" onclick="setTool('text')" style="grid-column: span 2;"><span>🔤 Texto & Fontes</span><span class="shortcut">X</span></button>
@@ -220,13 +220,14 @@
 
         <div id="selectionActions" style="display:none; flex-direction:column; gap:4px; margin-top:6px;">
           <div style="display:flex; gap:4px;">
-            <button style="flex:1;" onclick="copySelection()" title="Copiar seleção (Ctrl+C)">📄 Copiar</button>
-            <button id="pasteBtn" style="flex:1;" onclick="pasteSelection()" title="Colar em qualquer frame ou linha (Ctrl+V)" disabled>📥 Colar</button>
+            <button style="flex:1;" onclick="copySelection()" title="Copiar objeto ou seleção com abas (Ctrl+C)">📄 Copiar</button>
+            <button id="pasteBtn" style="flex:1;" onclick="pasteSelection()" title="Colar em qualquer frame ou linha mantendo as abas (Ctrl+V)" disabled>📥 Colar</button>
           </div>
           <div style="display:flex; gap:4px;">
             <button style="flex:1;" onclick="duplicateSelection()" title="Ctrl+D">📋 Duplicar</button>
             <button class="success" style="flex:1;" onclick="commitSelection(); commitActiveShape(); commitWarpBox();" title="Enter">✅ Fixar</button>
           </div>
+          <button id="restoreHandlesBtn" style="width:100%;" onclick="restoreEditableHandles()" title="Restaura as abas de controle da seleção atual ou do último objeto editável">🎛️ Restaurar Abas</button>
         </div>
       </div>
 
@@ -516,9 +517,9 @@
     const key = e.key.toLowerCase();
     if (e.ctrlKey && key === 'z') { e.preventDefault(); undo(); return; }
     if (e.ctrlKey && key === 'y') { e.preventDefault(); redo(); return; }
-    if (e.ctrlKey && key === 'c' && selection) { e.preventDefault(); copySelection(); return; }
-    if (e.ctrlKey && key === 'v' && clipboardSelection) { e.preventDefault(); pasteSelection(); return; }
-    if (e.ctrlKey && key === 'd' && selection) { e.preventDefault(); duplicateSelection(); return; }
+    if (e.ctrlKey && key === 'c' && (selection || activeShape || warpBox)) { e.preventDefault(); copySelection(); return; }
+    if (e.ctrlKey && key === 'v' && clipboardData) { e.preventDefault(); pasteSelection(); return; }
+    if (e.ctrlKey && key === 'd' && (selection || activeShape || warpBox)) { e.preventDefault(); duplicateSelection(); return; }
     if (key === 'enter') {
       if (selection) commitSelection();
       if (activeShape) commitActiveShape();
@@ -584,7 +585,7 @@
     document.getElementById('textToolBox').style.display = (t === 'text') ? 'flex' : 'none';
     document.getElementById('dissolveOptionsBox').style.display = (t === 'dissolve') ? 'flex' : 'none';
     document.getElementById('warpSmoothBox').style.display = (t === 'warp') ? 'flex' : 'none';
-    document.getElementById('selectionActions').style.display = (t === 'select' || t === 'wand' || t === 'text' || activeShape || warpBox || clipboardSelection) ? 'flex' : 'none';
+    document.getElementById('selectionActions').style.display = (t === 'select' || t === 'wand' || t === 'text' || activeShape || warpBox || clipboardData) ? 'flex' : 'none';
     if (t === 'text') updateTextPreview();
     drawCanvas();
   }
@@ -1174,8 +1175,11 @@
     targetCtx.restore();
   }
 
+  let lastEditableObject = null; // Guarda o último objeto com abas para restaurar quando necessário
+
   function commitActiveShape() {
     if (!activeShape) return;
+    lastEditableObject = { kind: 'shape', data: JSON.parse(JSON.stringify(activeShape)) };
     const grid = frames[currentFrame][currentLayer].grid;
     // 1. Grava o recheio
     if (activeShape.closed && activeShape.filled) {
@@ -1244,58 +1248,132 @@
     saveState();
   }
 
-  let clipboardSelection = null;
+  let clipboardData = null; // Guarda { kind: 'shape' | 'warp' | 'selection', data }
 
   function copySelection() {
-    if (!selection) return;
-    // Se a seleção ainda não foi recortada da grade, lê os pixels sem apagá-los do desenho original
-    if (!selection.pixels) {
-      const grid = frames[currentFrame][currentLayer].grid;
-      const copiedPixels = Array(selection.h).fill().map(() => Array(selection.w).fill(null));
-      for (let sy = 0; sy < selection.h; sy++) {
-        for (let sx = 0; sx < selection.w; sx++) {
-          const gx = selection.x + sx, gy = selection.y + sy;
-          if (gx >= 0 && gx < GRID_W && gy >= 0 && gy < GRID_H) {
-            copiedPixels[sy][sx] = grid[gy][gx];
+    if (activeShape) {
+      clipboardData = { kind: 'shape', data: JSON.parse(JSON.stringify(activeShape)) };
+    } else if (warpBox) {
+      clipboardData = { kind: 'warp', data: JSON.parse(JSON.stringify(warpBox)) };
+    } else if (selection) {
+      if (!selection.pixels) {
+        const grid = frames[currentFrame][currentLayer].grid;
+        const copiedPixels = Array(selection.h).fill().map(() => Array(selection.w).fill(null));
+        for (let sy = 0; sy < selection.h; sy++) {
+          for (let sx = 0; sx < selection.w; sx++) {
+            const gx = selection.x + sx, gy = selection.y + sy;
+            if (gx >= 0 && gx < GRID_W && gy >= 0 && gy < GRID_H) {
+              copiedPixels[sy][sx] = grid[gy][gx];
+            }
           }
         }
+        clipboardData = { kind: 'selection', data: { x: selection.x, y: selection.y, w: selection.w, h: selection.h, pixels: copiedPixels } };
+      } else {
+        clipboardData = { kind: 'selection', data: JSON.parse(JSON.stringify(selection)) };
       }
-      clipboardSelection = { x: selection.x, y: selection.y, w: selection.w, h: selection.h, pixels: copiedPixels };
     } else {
-      clipboardSelection = JSON.parse(JSON.stringify(selection));
+      return;
     }
 
     const pasteBtn = document.getElementById('pasteBtn');
     if (pasteBtn) pasteBtn.disabled = false;
   }
 
-  function pasteSelection() {
-    if (!clipboardSelection) return;
+  function activateCopiedObject(item, offsetStep = 0) {
     commitSelection();
 
-    // Muda automaticamente para a ferramenta Selecionar para permitir arrastar e posicionar a cópia
-    if (currentTool !== 'select') {
+    if (item.kind === 'shape') {
+      const shapeCopy = JSON.parse(JSON.stringify(item.data));
+      shapeCopy.dragMode = null;
+      if (offsetStep) {
+        shapeCopy.points.forEach(p => { p.x += offsetStep; p.y += offsetStep; });
+        shapeCopy.curves.forEach(c => { if (c) { c.x += offsetStep; c.y += offsetStep; } });
+      }
+      activeShape = shapeCopy;
+      const targetTool = ['line', 'rect', 'circle'].includes(shapeCopy.type) ? shapeCopy.type : 'rect';
+      currentTool = targetTool;
+      document.querySelectorAll('.tools-grid button').forEach(b => b.classList.remove('active'));
+      const toolBtn = document.getElementById('tool-' + targetTool);
+      if (toolBtn) toolBtn.classList.add('active');
+    } else if (item.kind === 'warp') {
+      const warpCopy = JSON.parse(JSON.stringify(item.data));
+      warpCopy.dragMode = null;
+      if (offsetStep) {
+        warpCopy.corners.forEach(c => { c.x += offsetStep; c.y += offsetStep; });
+        warpCopy.origCorners.forEach(c => { c.x += offsetStep; c.y += offsetStep; });
+      }
+      warpBox = warpCopy;
+      currentTool = 'warp';
+      document.querySelectorAll('.tools-grid button').forEach(b => b.classList.remove('active'));
+      document.getElementById('tool-warp').classList.add('active');
+      document.getElementById('warpSmoothBox').style.display = 'flex';
+    } else if (item.kind === 'selection') {
+      const selCopy = JSON.parse(JSON.stringify(item.data));
+      selCopy.x = Math.max(0, Math.min(GRID_W - selCopy.w, selCopy.x + offsetStep));
+      selCopy.y = Math.max(0, Math.min(GRID_H - selCopy.h, selCopy.y + offsetStep));
+      selection = selCopy;
       currentTool = 'select';
       document.querySelectorAll('.tools-grid button').forEach(b => b.classList.remove('active'));
       document.getElementById('tool-select').classList.add('active');
     }
 
-    selection = JSON.parse(JSON.stringify(clipboardSelection));
-    selection.x = Math.max(0, Math.min(GRID_W - selection.w, selection.x));
-    selection.y = Math.max(0, Math.min(GRID_H - selection.h, selection.y));
     document.getElementById('selectionActions').style.display = 'flex';
     drawCanvas();
   }
 
+  function pasteSelection() {
+    if (!clipboardData) return;
+    activateCopiedObject(clipboardData, 0);
+  }
+
   function duplicateSelection() {
-    if (!selection) return;
-    liftSelection();
-    const copy = JSON.parse(JSON.stringify(selection));
-    commitSelection();
-    selection = copy;
-    selection.x = Math.min(GRID_W - selection.w, selection.x + 1);
-    selection.y = Math.min(GRID_H - selection.h, selection.y + 1);
-    drawCanvas();
+    if (activeShape || warpBox || selection) {
+      copySelection();
+      activateCopiedObject(clipboardData, 1);
+    }
+  }
+
+  function restoreEditableHandles() {
+    // 1. Se houver uma seleção retangular ativa, converte ela na hora em caixa com todas as abas de controle (warpBox)
+    if (selection) {
+      liftSelection();
+      const wb = {
+        w: selection.w,
+        h: selection.h,
+        pixels: selection.pixels,
+        origCorners: [
+          { x: selection.x, y: selection.y },
+          { x: selection.x + selection.w - 1, y: selection.y },
+          { x: selection.x + selection.w - 1, y: selection.y + selection.h - 1 },
+          { x: selection.x, y: selection.y + selection.h - 1 }
+        ],
+        corners: [
+          { x: selection.x, y: selection.y },
+          { x: selection.x + selection.w - 1, y: selection.y },
+          { x: selection.x + selection.w - 1, y: selection.y + selection.h - 1 },
+          { x: selection.x, y: selection.y + selection.h - 1 }
+        ],
+        dragMode: null,
+        dragIndex: -1,
+        lastMouse: null
+      };
+      selection = null;
+      warpBox = wb;
+      currentTool = 'warp';
+      document.querySelectorAll('.tools-grid button').forEach(b => b.classList.remove('active'));
+      document.getElementById('tool-warp').classList.add('active');
+      document.getElementById('warpSmoothBox').style.display = 'flex';
+      document.getElementById('selectionActions').style.display = 'flex';
+      drawCanvas();
+      return;
+    }
+
+    // 2. Caso contrário, restaura as abas do último objeto (Círculo, Retângulo, Linha ou Deformação)
+    if (lastEditableObject) {
+      activateCopiedObject(lastEditableObject, 0);
+    } else {
+      alert('Selecione uma área primeiro ou crie uma forma para restaurar suas abas de controle.');
+    }
   }
 
     // --- RECORTAR COM DEFORMAÇÃO (1 A 10 SUAVE / LIVRE) ---
@@ -1486,6 +1564,7 @@
 
   function commitWarpBox() {
     if (!warpBox) return;
+    lastEditableObject = { kind: 'warp', data: JSON.parse(JSON.stringify(warpBox)) };
     const grid = frames[currentFrame][currentLayer].grid;
     getWarpedPixelsList(warpBox).forEach(p => {
       if (p.x >= 0 && p.x < GRID_W && p.y >= 0 && p.y < GRID_H) {
@@ -2186,6 +2265,18 @@
       controls.appendChild(addBtn);
 
       if (tlIdx === 0) {
+        const emptyWrap = document.createElement('label');
+        emptyWrap.style.cssText = 'display:flex; align-items:center; gap:4px; font-size:11px; cursor:pointer; background:rgba(0,0,0,0.2); padding:4px 7px; border-radius:5px; white-space:nowrap;';
+        emptyWrap.title = 'Marcado: Novo Frame nasce em branco. Desmarcado: duplica o desenho do frame atual.';
+        const emptyChk = document.createElement('input');
+        emptyChk.type = 'checkbox';
+        emptyChk.id = 'newFrameEmptyCheck';
+        emptyChk.checked = window.newFrameEmptyMode !== undefined ? window.newFrameEmptyMode : true;
+        emptyChk.onchange = (e) => { window.newFrameEmptyMode = e.target.checked; };
+        emptyWrap.appendChild(emptyChk);
+        emptyWrap.appendChild(document.createTextNode('Frame vazio'));
+        controls.appendChild(emptyWrap);
+
         const addTlBtn = document.createElement('button');
         addTlBtn.innerText = '➕ ⬇ 🎛';
         addTlBtn.title = 'Adicionar nova linha do tempo independente';
@@ -2274,13 +2365,17 @@
     const ongoingShape = activeShape ? JSON.parse(JSON.stringify(activeShape)) : null;
     const ongoingSelection = (selection && selection.pixels) ? JSON.parse(JSON.stringify(selection)) : null;
 
-    // 1. Copia a base limpa do frame atual (antes de gravar a seleção/forma/deformação flutuante)
-    const cleanBaseFrame = JSON.parse(JSON.stringify(frames[currentFrame]));
+    const startEmpty = document.getElementById('newFrameEmptyCheck')?.checked || window.newFrameEmptyMode || false;
+
+    // 1. Prepara o novo frame: em branco (se marcado) ou cópia limpa do frame atual (se desmarcado)
+    const cleanBaseFrame = startEmpty
+      ? frames[currentFrame].map(l => ({ name: l.name, visible: l.visible, blend: l.blend || 'source-over', grid: createEmptyGrid() }))
+      : JSON.parse(JSON.stringify(frames[currentFrame]));
 
     // 2. Fixa a seleção/forma/deformação atual no frame anterior antes de avançar
     commitSelection();
 
-    // 3. Insere o novo frame limpo e pula para ele
+    // 3. Insere o novo frame e pula para ele
     frames.splice(currentFrame + 1, 0, cleanBaseFrame);
     timelines[activeTimeline] = frames;
     currentFrame++;
@@ -2298,7 +2393,7 @@
       activeShape = ongoingShape;
       document.getElementById('selectionActions').style.display = 'flex';
     }
-    if (clipboardSelection) {
+    if (clipboardData) {
       document.getElementById('selectionActions').style.display = 'flex';
     }
 
