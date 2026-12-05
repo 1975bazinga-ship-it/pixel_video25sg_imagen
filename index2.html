@@ -313,10 +313,15 @@
         </div>
       </div>
 
-      <div style="display:flex; flex-direction:column; flex:1; min-height:115px; max-height:165px; border:1px solid var(--border); border-radius:6px; padding:6px; background:rgba(0,0,0,0.15);">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; flex-shrink:0;">
-          <h4 style="margin:0;">3. Mover Abas (Ossos)</h4>
-          <button onclick="resetAllBoneSliders()" style="padding:2px 6px; font-size:10px;" title="Zerar rotação de todos os ossos">↺ Zerar</button>
+      <div style="display:flex; flex-direction:column; flex:1; min-height:125px; max-height:185px; border:1px solid var(--border); border-radius:6px; padding:6px; background:rgba(0,0,0,0.15);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; flex-shrink:0; gap:3px;">
+          <h4 style="margin:0;">3. Mover Abas</h4>
+          <div style="display:flex; gap:3px;">
+            <button class="success" onclick="generateBoneTweenFrames()" style="padding:2px 5px; font-size:10px;" title="Gerar quadros intermediários suaves (Tweening) entre a pose anterior e a pose atual">🎞️ Tween</button>
+            <button onclick="copyBonePose()" style="padding:2px 5px; font-size:10px;" title="Copiar ângulos da pose atual">📋</button>
+            <button id="pastePoseBtn" onclick="pasteBonePose()" style="padding:2px 5px; font-size:10px;" title="Colar pose copiada neste frame" disabled>📥</button>
+            <button onclick="resetAllBoneSliders()" style="padding:2px 5px; font-size:10px;" title="Zerar rotação de todos os ossos">↺</button>
+          </div>
         </div>
         <div id="boneSlidersList" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:5px;">
           <small style="font-size:10px; opacity:0.6;">Crie ossos (O) para gerar barras de controle aqui.</small>
@@ -450,7 +455,7 @@
   function updateCanvasDimensions() {
     const baseSize = 320 * zoomMultiplier;
     const maxDim = Math.max(GRID_W, GRID_H);
-    const pSize = Math.max(2, Math.floor(baseSize / maxDim));
+    const pSize = Math.max(1, Math.round(baseSize / maxDim));
     canvas.width = GRID_W * pSize;
     canvas.height = GRID_H * pSize;
 
@@ -691,17 +696,17 @@
 
 
   function changeZoom(mult) {
-    zoomMultiplier = Math.max(0.5, Math.min(12, Number(mult.toFixed(2))));
+    zoomMultiplier = Math.max(0.25, Math.min(24, Number(mult.toFixed(2))));
     const sel = document.getElementById('zoomSelect');
     if (sel) {
-      let opt = Array.from(sel.options).find(o => parseFloat(o.value) === zoomMultiplier);
+      let opt = Array.from(sel.options).find(o => Math.abs(parseFloat(o.value) - zoomMultiplier) < 0.01);
       if (!opt) {
         opt = document.createElement('option');
         opt.value = zoomMultiplier;
         opt.text = zoomMultiplier + 'x';
         sel.appendChild(opt);
       }
-      sel.value = zoomMultiplier;
+      sel.value = opt.value;
     }
     updateCanvasDimensions();
     drawCanvas();
@@ -712,16 +717,19 @@
     const container = e.currentTarget;
     const rect = container.getBoundingClientRect();
 
-    // Guarda a proporção da posição atual antes do zoom
-    const ratioX = (container.scrollLeft + (e.clientX - rect.left)) / Math.max(1, container.scrollWidth);
-    const ratioY = (container.scrollTop + (e.clientY - rect.top)) / Math.max(1, container.scrollHeight);
+    const mouseXInCanvas = container.scrollLeft + (e.clientX - rect.left);
+    const mouseYInCanvas = container.scrollTop + (e.clientY - rect.top);
+    const oldW = Math.max(1, canvas.width);
+    const oldH = Math.max(1, canvas.height);
 
-    const step = e.deltaY < 0 ? 0.25 : -0.25;
-    changeZoom(zoomMultiplier + step);
+    // Fator multiplicativo uniforme (1.12x por passo): evita saltos bruscos em qualquer nível de zoom
+    const factor = e.deltaY < 0 ? 1.12 : (1 / 1.12);
+    changeZoom(zoomMultiplier * factor);
 
-    // Reposiciona a rolagem exatamente sobre o ponto onde o mouse está
-    container.scrollLeft = ratioX * container.scrollWidth - (e.clientX - rect.left);
-    container.scrollTop = ratioY * container.scrollHeight - (e.clientY - rect.top);
+    const scaleRatioX = canvas.width / oldW;
+    const scaleRatioY = canvas.height / oldH;
+    container.scrollLeft = mouseXInCanvas * scaleRatioX - (e.clientX - rect.left);
+    container.scrollTop = mouseYInCanvas * scaleRatioY - (e.clientY - rect.top);
   }, { passive: false });
 
 
@@ -1814,7 +1822,32 @@
     }
   }
 
+  function saveCurrentFrameBoneAngles() {
+    timelineBones.forEach((rig) => {
+      if (!rig || !rig.bones) return;
+      if (!rig.framePoses) rig.framePoses = {};
+      rig.framePoses[currentFrame] = rig.bones.map(b => b.angle || 0);
+    });
+  }
+
   function syncBonesToCurrentFrame() {
+    timelineBones.forEach((rig, idx) => {
+      if (!rig || !rig.bones) return;
+      const tl = timelines[idx];
+      if (tl && tl[currentFrame]) {
+        const l = tl[currentFrame][Math.min(currentLayer, tl[currentFrame].length - 1)];
+        if (!rig.baseGrid) rig.baseGrid = cloneGrid(l.grid);
+        const savedAngles = rig.framePoses?.[currentFrame];
+        rig.bones.forEach((b, bIdx) => {
+          b.angle = savedAngles ? (savedAngles[bIdx] || 0) : 0;
+        });
+        applyBonePoseRecursive(idx);
+      }
+      if (tl) delete tl._rigBaseGrid;
+    });
+  }
+
+  function commitAllBones() {
     timelineBones.forEach((rig, idx) => {
       if (!rig || !rig.bones) return;
       const tl = timelines[idx];
@@ -1822,14 +1855,97 @@
         const l = tl[currentFrame][Math.min(currentLayer, tl[currentFrame].length - 1)];
         rig.baseGrid = cloneGrid(l.grid);
         rig.bones.forEach(b => { b.angle = 0; b._worldAngle = 0; b._origPx = b._worldPx; b._origPy = b._worldPy; });
+        rig.framePoses = {};
       }
       if (tl) delete tl._rigBaseGrid;
     });
+    renderBoneSliders();
+    drawCanvas();
+    saveState();
   }
 
-  function commitAllBones() {
+  // --- INTERPOLAÇÃO AUTOMÁTICA (TWEENING ENTRE KEYFRAMES) ---
+  function generateBoneTweenFrames() {
+    if (!timelineBones.some(r => r && r.bones && r.bones.length > 0)) {
+      alert('Crie ossos e defina pelo menos 2 poses (Frame 1 e Frame 2) antes de gerar o Tween!');
+      return;
+    }
+
+    saveCurrentFrameBoneAngles();
+
+    // Determina os dois frames de referência: (Frame anterior -> Frame atual) ou (Frame atual -> Próximo frame)
+    let startIdx = currentFrame > 0 ? currentFrame - 1 : currentFrame;
+    let endIdx = currentFrame > 0 ? currentFrame : (frames.length > 1 ? currentFrame + 1 : -1);
+
+    if (endIdx === -1 || startIdx === endIdx) {
+      alert('Crie um ➕ Novo Frame com a pose final (ex: Frame 1 = pose inicial, Frame 2 = pose final) e clique em 🎞️ Tween.');
+      return;
+    }
+
+    const rawSteps = prompt(`Gerar quantos quadros intermediários suaves entre o Frame ${startIdx + 1} e o Frame ${endIdx + 1}?`, '4');
+    if (rawSteps === null) return;
+    const steps = Math.max(1, Math.min(30, parseInt(rawSteps, 10) || 4));
+
+    // Coleta poses inicial e final de todas as linhas do tempo
+    const startPoses = timelineBones.map((rig) => {
+      if (!rig || !rig.bones) return null;
+      return rig.framePoses?.[startIdx] || rig.bones.map(() => 0);
+    });
+    const endPoses = timelineBones.map((rig) => {
+      if (!rig || !rig.bones) return null;
+      return rig.framePoses?.[endIdx] || rig.bones.map(b => b.angle || 0);
+    });
+
+    // Insere os quadros intermediários em todas as linhas do tempo
+    const insertAt = startIdx + 1;
+    for (let s = 1; s <= steps; s++) {
+      // Curva suave (Smoothstep / Ease-In-Out) igual ao DragonBones/Spine
+      const linearT = s / (steps + 1);
+      const t = linearT * linearT * (3 - 2 * linearT);
+      const newFramePos = insertAt + (s - 1);
+
+      timelines.forEach((tl, tlIdx) => {
+        const refFrame = tl[Math.min(startIdx, tl.length - 1)] || createNewFrame(GRID_W, GRID_H);
+        const clonedFrame = JSON.parse(JSON.stringify(refFrame));
+        tl.splice(newFramePos, 0, clonedFrame);
+      });
+
+      frames = timelines[activeTimeline];
+      currentFrame = newFramePos;
+
+      // Calcula e aplica os ângulos interpolados neste quadro intermediário
+      timelineBones.forEach((rig, tlIdx) => {
+        if (!rig || !rig.bones || !startPoses[tlIdx] || !endPoses[tlIdx]) return;
+        const interpAngles = rig.bones.map((b, bIdx) => {
+          const a0 = startPoses[tlIdx][bIdx] || 0;
+          const a1 = endPoses[tlIdx][bIdx] || 0;
+          const ang = a0 + (a1 - a0) * t;
+          b.angle = ang;
+          return ang;
+        });
+        if (!rig.framePoses) rig.framePoses = {};
+        rig.framePoses[newFramePos] = interpAngles;
+      });
+
+      // Atualiza a renderização de todas as raízes da hierarquia
+      timelineBones.forEach((rig, tlIdx) => {
+        if (rig && rig.bones && findParentBoneIndex(tlIdx) === -1) {
+          applyBonePoseRecursive(tlIdx);
+        }
+      });
+    }
+
+    // Reajusta os índices de framePoses após a inserção e posiciona no final da sequência
+    timelineBones.forEach((rig, tlIdx) => {
+      if (!rig || !rig.bones || !endPoses[tlIdx]) return;
+      if (!rig.framePoses) rig.framePoses = {};
+      rig.framePoses[insertAt + steps] = endPoses[tlIdx];
+    });
+
+    currentFrame = insertAt + steps;
     syncBonesToCurrentFrame();
-    drawCanvas(); saveState();
+    updateUI();
+    saveState();
   }
 
   // --- CAIXA 3: BARRAS DESLIZANTES CENTRADAS PARA MOVER CADA ABA DE OSSO ---
@@ -1865,6 +1981,20 @@
         degLabel.style.cssText = 'font-family:monospace; min-width:34px; text-align:right;';
         degLabel.innerText = `${deg}°`;
 
+        const mirrorOneBtn = document.createElement('button');
+        mirrorOneBtn.innerText = '↔️';
+        mirrorOneBtn.style.cssText = 'padding:0px 4px; font-size:10px;';
+        mirrorOneBtn.title = 'Espelhar ângulo desta aba (inverter lado)';
+        mirrorOneBtn.onclick = () => {
+          b.angle = -(b.angle || 0);
+          const invDeg = Math.round(b.angle * (180 / Math.PI));
+          slider.value = Math.max(-180, Math.min(180, invDeg));
+          degLabel.innerText = `${invDeg}°`;
+          applyBonePoseRecursive(tlIdx);
+          drawCanvas();
+          saveState();
+        };
+
         const resetOneBtn = document.createElement('button');
         resetOneBtn.innerText = '↺';
         resetOneBtn.style.cssText = 'padding:0px 4px; font-size:10px;';
@@ -1879,6 +2009,7 @@
         };
 
         rightInfo.appendChild(degLabel);
+        rightInfo.appendChild(mirrorOneBtn);
         rightInfo.appendChild(resetOneBtn);
         topRow.appendChild(titleSpan);
         topRow.appendChild(rightInfo);
@@ -1910,6 +2041,33 @@
     if (!hasAnyBone) {
       list.innerHTML = '<small style="font-size:10px; opacity:0.6;">Crie ossos (O) para gerar barras de controle aqui.</small>';
     }
+  }
+
+  let copiedBonePose = null;
+
+  function copyBonePose() {
+    if (!timelineBones.some(r => r && r.bones && r.bones.length > 0)) return;
+    copiedBonePose = timelineBones.map(rig => {
+      if (!rig || !rig.bones) return null;
+      return rig.bones.map(b => ({ angle: b.angle || 0 }));
+    });
+    const btn = document.getElementById('pastePoseBtn');
+    if (btn) btn.disabled = false;
+  }
+
+  function pasteBonePose() {
+    if (!copiedBonePose) return;
+    copiedBonePose.forEach((boneList, tlIdx) => {
+      const rig = timelineBones[tlIdx];
+      if (!rig || !rig.bones || !boneList) return;
+      boneList.forEach((saved, bIdx) => {
+        if (rig.bones[bIdx]) rig.bones[bIdx].angle = saved.angle;
+      });
+      applyBonePoseRecursive(tlIdx);
+    });
+    renderBoneSliders();
+    drawCanvas();
+    saveState();
   }
 
   function resetAllBoneSliders() {
@@ -3137,6 +3295,7 @@
         btn.className = 'frame-btn' + (isCurrent ? ' active' : '');
         btn.innerHTML = `<span>Frame ${fIdx + 1}</span><small style="font-size:10px;opacity:0.7">${tlFrames[fIdx].length} cam.</small>`;
         btn.onclick = () => {
+          saveCurrentFrameBoneAngles();
           commitSelection();
           if (activeTimeline !== tlIdx) {
             timelines[activeTimeline] = frames;
@@ -3198,14 +3357,16 @@
   }
 
   function addFrame() {
+    saveCurrentFrameBoneAngles();
     // Guarda cópia da seleção flutuante, caixa de deformação OU forma editável ativa
     const ongoingWarp = warpBox ? JSON.parse(JSON.stringify(warpBox)) : null;
     const ongoingShape = activeShape ? JSON.parse(JSON.stringify(activeShape)) : null;
     const ongoingSelection = (selection && selection.pixels) ? JSON.parse(JSON.stringify(selection)) : null;
 
-    const startEmpty = document.getElementById('newFrameEmptyCheck')?.checked ?? (window.newFrameEmptyMode !== undefined ? window.newFrameEmptyMode : true);
+    const hasActiveRig = timelineBones[activeTimeline] && timelineBones[activeTimeline].bones && timelineBones[activeTimeline].bones.length > 0;
+    const startEmpty = hasActiveRig ? false : (document.getElementById('newFrameEmptyCheck')?.checked ?? (window.newFrameEmptyMode !== undefined ? window.newFrameEmptyMode : true));
 
-    // 1. Prepara o novo frame: em branco (se marcado) ou cópia limpa do frame atual (se desmarcado)
+    // 1. Prepara o novo frame: se houver ossos ativos, copia a imagem articulada; senão respeita o checkbox Frame vazio
     const cleanBaseFrame = startEmpty
       ? frames[currentFrame].map(l => ({ name: l.name, visible: l.visible, blend: l.blend || 'source-over', grid: createEmptyGrid() }))
       : JSON.parse(JSON.stringify(frames[currentFrame]));
@@ -3640,6 +3801,10 @@
       const cleanPartName = file.name.replace(/\.[^/.]+$/, '').slice(0, 18) || `Parte ${idx + 1}`;
       frames[currentFrame][currentLayer].grid = newGrid;
       frames[currentFrame][currentLayer].name = cleanPartName;
+      if (timelineBones[activeTimeline]) {
+        timelineBones[activeTimeline].baseGrid = cloneGrid(newGrid);
+        applyBonePoseRecursive(activeTimeline);
+      }
       characterPartsLibrary.push({ name: cleanPartName, w: GRID_W, h: GRID_H, grid: cloneGrid(newGrid) });
     }
 
