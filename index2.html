@@ -1707,6 +1707,109 @@
     childBone.angle = bendDir * (Math.PI - Math.acos(cosA2));
   }
 
+  // --- SOLUCIONADOR DE CADEIA COMPLETA (FABRIK MULTI-LINHA & MESMA IMAGEM) ---
+  function findParentBoneLink(tlIdx, boneIdx) {
+    const rig = timelineBones[tlIdx];
+    if (!rig || !rig.bones[boneIdx]) return null;
+    const b = rig.bones[boneIdx];
+
+    // 1. Pai dentro da mesma Linha do Tempo
+    if (b.parentBoneIdx >= 0 && rig.bones[b.parentBoneIdx]) {
+      return { tlIdx, boneIdx: b.parentBoneIdx };
+    }
+
+    // 2. Pai em outra Linha do Tempo (ligado via 🔗 Ligar Osso)
+    if (boneIdx === 0) {
+      for (let pTl = 0; pTl < timelineBones.length; pTl++) {
+        const pRig = timelineBones[pTl];
+        if (!pRig || !pRig.bones || pTl === tlIdx) continue;
+        const pBoneIdx = pRig.bones.findIndex(pb => (pb.childrenTimelines || []).includes(tlIdx));
+        if (pBoneIdx !== -1) {
+          return { tlIdx: pTl, boneIdx: pBoneIdx };
+        }
+      }
+    }
+    return null;
+  }
+
+  function solveChainFABRIK(endTlIdx, endBoneIdx, targetX, targetY) {
+    // Constrói a cadeia completa (mesmo atravessando várias Linhas do Tempo!)
+    const chain = [];
+    let curr = { tlIdx: endTlIdx, boneIdx: endBoneIdx };
+    const visited = new Set();
+
+    while (curr) {
+      const key = `${curr.tlIdx}:${curr.boneIdx}`;
+      if (visited.has(key)) break;
+      visited.add(key);
+      chain.unshift(curr);
+      curr = findParentBoneLink(curr.tlIdx, curr.boneIdx);
+    }
+
+    // Se for um osso isolado (sem pai ligado), gira suavemente apontando para o alvo vermelho
+    if (chain.length < 2) {
+      const solo = timelineBones[endTlIdx]?.bones?.[endBoneIdx];
+      if (solo) {
+        solo.angle = Math.atan2(targetX - solo._worldPx, -(targetY - solo._worldPy));
+      }
+      return;
+    }
+
+    const getBone = (ref) => timelineBones[ref.tlIdx].bones[ref.boneIdx];
+
+    const lengths = [];
+    for (let i = 0; i < chain.length - 1; i++) {
+      const bA = getBone(chain[i]);
+      const bB = getBone(chain[i + 1]);
+      lengths.push(Math.max(1, Math.hypot(bB._origPx - bA._origPx, bB._origPy - bA._origPy)));
+    }
+
+    const rootBone = getBone(chain[0]);
+    const rootPos = { x: rootBone._worldPx, y: rootBone._worldPy };
+    const pts = chain.map(ref => {
+      const b = getBone(ref);
+      return { x: b._worldPx, y: b._worldPy };
+    });
+
+    for (let iter = 0; iter < 12; iter++) {
+      pts[pts.length - 1] = { x: targetX, y: targetY };
+      for (let i = pts.length - 2; i >= 0; i--) {
+        const dx = pts[i].x - pts[i + 1].x;
+        const dy = pts[i].y - pts[i + 1].y;
+        const d = Math.hypot(dx, dy) || 1;
+        pts[i].x = pts[i + 1].x + (dx / d) * lengths[i];
+        pts[i].y = pts[i + 1].y + (dy / d) * lengths[i];
+      }
+
+      pts[0] = { x: rootPos.x, y: rootPos.y };
+      for (let i = 0; i < pts.length - 1; i++) {
+        const dx = pts[i + 1].x - pts[i].x;
+        const dy = pts[i + 1].y - pts[i].y;
+        const d = Math.hypot(dx, dy) || 1;
+        pts[i + 1].x = pts[i].x + (dx / d) * lengths[i];
+        pts[i + 1].y = pts[i].y + (dy / d) * lengths[i];
+      }
+    }
+
+    let accumulatedDelta = 0;
+    const aboveRoot = findParentBoneLink(chain[0].tlIdx, chain[0].boneIdx);
+    if (aboveRoot) accumulatedDelta = getBone(aboveRoot)._worldAngle || 0;
+
+    for (let i = 0; i < chain.length - 1; i++) {
+      const bA = getBone(chain[i]);
+      const bB = getBone(chain[i + 1]);
+      const restAngle = Math.atan2(bB._origPx - bA._origPx, -(bB._origPy - bA._origPy));
+      const newWorldAngle = Math.atan2(pts[i + 1].x - pts[i].x, -(pts[i + 1].y - pts[i].y));
+
+      let delta = (newWorldAngle - restAngle) - accumulatedDelta;
+      while (delta > Math.PI) delta -= Math.PI * 2;
+      while (delta < -Math.PI) delta += Math.PI * 2;
+
+      bA.angle = delta;
+      accumulatedDelta += delta;
+    }
+  }
+  
   function solveBoneIKDrag(targetTlIdx, targetBoneIdx, mouseX, mouseY) {
     const rig = timelineBones[targetTlIdx];
     if (!rig || !rig.bones[targetBoneIdx]) return;
@@ -1802,9 +1905,17 @@
         targetCtx.beginPath(); targetCtx.arc(hx, hy, 4.8, 0, Math.PI * 2); targetCtx.fill(); targetCtx.stroke();
 
         const isSelParent = pendingRigParent && pendingRigParent.tlIdx === tlIdx && pendingRigParent.boneIdx === bIdx;
-        targetCtx.fillStyle = isSelParent ? '#f9e2af' : '#40a02b';
-        targetCtx.strokeStyle = '#11111b'; targetCtx.lineWidth = 1.5;
-        targetCtx.fillRect(px - 5.5, py - 5.5, 11, 11); targetCtx.strokeRect(px - 5.5, py - 5.5, 11, 11);
+        if (bone.isIkTarget) {
+          targetCtx.fillStyle = '#e64553';
+          targetCtx.strokeStyle = '#ffffff';
+          targetCtx.lineWidth = 2;
+          targetCtx.fillRect(px - 6.5, py - 6.5, 13, 13);
+          targetCtx.strokeRect(px - 6.5, py - 6.5, 13, 13);
+        } else {
+          targetCtx.fillStyle = isSelParent ? '#f9e2af' : '#40a02b';
+          targetCtx.strokeStyle = '#11111b'; targetCtx.lineWidth = 1.5;
+          targetCtx.fillRect(px - 5.5, py - 5.5, 11, 11); targetCtx.strokeRect(px - 5.5, py - 5.5, 11, 11);
+        }
 
         targetCtx.fillStyle = '#ffffff'; targetCtx.font = 'bold 10px sans-serif';
         targetCtx.fillText(`L${tlIdx + 1}.${bIdx + 1}`, px + 8, py + 4);
@@ -1977,6 +2088,25 @@
         const rightInfo = document.createElement('div');
         rightInfo.style.cssText = 'display:flex; align-items:center; gap:4px;';
 
+        const ikTargetBtn = document.createElement('button');
+        ikTargetBtn.innerText = '🔴';
+        ikTargetBtn.style.cssText = `padding:0px 4px; font-size:10px; ${b.isIkTarget ? 'background:rgba(243,139,168,0.35); border-color:var(--danger);' : 'opacity:0.65;'}`;
+        ikTargetBtn.title = b.isIkTarget ? 'Desativar Alvo IK Vermelho' : 'Tornar Alvo IK Vermelho (arrastar cadeia completa)';
+        ikTargetBtn.onclick = () => {
+          const newState = !b.isIkTarget;
+          timelineBones.forEach(r => { if (r && r.bones) r.bones.forEach(ob => ob.isIkTarget = false); });
+          b.isIkTarget = newState;
+
+          const st = document.getElementById('rigStatusText');
+          if (st) {
+            st.innerHTML = newState
+              ? `🔴 <b>Alvo IK Ativo (L${tlIdx + 1}.${bIdx + 1}):</b> Arraste o quadrado vermelho no canvas para mover toda a cadeia!`
+              : '🟢 Aba voltou ao modo articulação normal.';
+          }
+          renderBoneSliders();
+          drawCanvas();
+        };
+
         const degLabel = document.createElement('span');
         degLabel.style.cssText = 'font-family:monospace; min-width:34px; text-align:right;';
         degLabel.innerText = `${deg}°`;
@@ -2008,6 +2138,7 @@
           saveState();
         };
 
+        rightInfo.appendChild(ikTargetBtn);
         rightInfo.appendChild(degLabel);
         rightInfo.appendChild(mirrorOneBtn);
         rightInfo.appendChild(resetOneBtn);
@@ -2490,7 +2621,39 @@
 
     // Ferramenta 1 e 3: 🦴 Criar Osso (O) ou ✥ Mover / Puxar Abas (J - modo seguro sem criar ossos)
     if (currentTool === 'bone' || currentTool === 'movebone') {
-      const hitTol = Math.max(3.0, Math.max(GRID_W, GRID_H) * 0.045);
+      const hitTol = Math.max(2.5, Math.max(GRID_W, GRID_H) * 0.035);
+
+      // 1º PRIORIDADE MÁXIMA: Quadrado Vermelho (Alvo IK Final)
+      for (let i = 0; i < timelineBones.length; i++) {
+        const rig = timelineBones[i];
+        if (!rig || !rig.bones || timelineVisible[i] === false) continue;
+        for (let bIdx = rig.bones.length - 1; bIdx >= 0; bIdx--) {
+          const b = rig.bones[bIdx];
+          if (b.isIkTarget && Math.hypot(b._worldPx - x, b._worldPy - y) <= hitTol * 1.3) {
+            switchTimeline(i);
+            updateUI();
+            boneDragState = { tlIdx: i, boneIdx: bIdx, mode: 'ikChainTarget' };
+            return;
+          }
+        }
+      }
+
+      // 2º PRIORIDADE: Abas Verdes (Articulações / Pivôs)
+      for (let i = 0; i < timelineBones.length; i++) {
+        const rig = timelineBones[i];
+        if (!rig || !rig.bones || timelineVisible[i] === false) continue;
+        for (let bIdx = rig.bones.length - 1; bIdx >= 0; bIdx--) {
+          const b = rig.bones[bIdx];
+          if (Math.hypot(b._worldPx - x, b._worldPy - y) <= hitTol) {
+            switchTimeline(i);
+            updateUI();
+            boneDragState = { tlIdx: i, boneIdx: bIdx, mode: 'pivot' };
+            return;
+          }
+        }
+      }
+
+      // 3º PRIORIDADE: Bolinhas Azuis (Rotação individual / 2-Bone IK)
       for (let i = 0; i < timelineBones.length; i++) {
         const rig = timelineBones[i];
         if (!rig || !rig.bones || timelineVisible[i] === false) continue;
@@ -2508,12 +2671,6 @@
               hasMoved: false,
               lastMouseAngle: Math.atan2(y - b._worldPy, x - b._worldPx)
             };
-            return;
-          }
-          if (Math.hypot(b._worldPx - x, b._worldPy - y) <= hitTol) {
-            switchTimeline(i);
-            updateUI();
-            boneDragState = { tlIdx: i, boneIdx: bIdx, mode: 'pivot' };
             return;
           }
         }
@@ -2777,6 +2934,35 @@
     drawCanvas();
   });
 
+    canvas.addEventListener('dblclick', (e) => {
+    if (!['bone', 'movebone', 'riglink'].includes(currentTool)) return;
+    const { x, y } = getGridCoords(e);
+    const hitTol = Math.max(3.0, Math.max(GRID_W, GRID_H) * 0.045);
+
+    for (let i = 0; i < timelineBones.length; i++) {
+      const rig = timelineBones[i];
+      if (!rig || !rig.bones || timelineVisible[i] === false) continue;
+      for (let bIdx = rig.bones.length - 1; bIdx >= 0; bIdx--) {
+        const b = rig.bones[bIdx];
+        if (Math.hypot(b._worldPx - x, b._worldPy - y) <= hitTol) {
+          // Alterna o modo Alvo IK Vermelho em toda a cadeia conectada
+          const newState = !b.isIkTarget;
+          timelineBones.forEach(r => { if (r && r.bones) r.bones.forEach(ob => ob.isIkTarget = false); });
+          b.isIkTarget = newState;
+
+          const st = document.getElementById('rigStatusText');
+          if (st) {
+            st.innerHTML = newState
+              ? `🔴 <b>Alvo IK Ativo (L${i + 1}.${bIdx + 1}):</b> Arraste o quadrado vermelho para longe ou perto da base para mover toda a cadeia!`
+              : '🟢 Aba voltou ao modo articulação normal.';
+          }
+          drawCanvas();
+          return;
+        }
+      }
+    }
+  });
+  
   window.addEventListener('mousemove', (e) => {
     if (isPanning) {
       const container = document.querySelector('.canvas-container');
@@ -2839,7 +3025,14 @@
       const rig = timelineBones[boneDragState.tlIdx];
       const b = rig?.bones?.[boneDragState.boneIdx];
       if (b) {
-        if (boneDragState.mode === 'pivot') {
+        if (boneDragState.mode === 'ikChainTarget') {
+          const rect = canvas.getBoundingClientRect();
+          const exactX = (e.clientX - rect.left) / (canvas.width / GRID_W) - 0.5;
+          const exactY = (e.clientY - rect.top) / (canvas.height / GRID_H) - 0.5;
+          solveChainFABRIK(boneDragState.tlIdx, boneDragState.boneIdx, exactX, exactY);
+          applyBonePoseRecursive(boneDragState.tlIdx);
+          renderBoneSliders();
+        } else if (boneDragState.mode === 'pivot') {
           b._origPx = cx;
           b._origPy = cy;
           applyBonePoseRecursive(boneDragState.tlIdx);
