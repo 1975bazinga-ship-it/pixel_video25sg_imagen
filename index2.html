@@ -54,8 +54,7 @@
     background-color: var(--canvas-bg); image-rendering: pixelated; cursor: crosshair; box-shadow: 0 0 25px rgba(0,0,0,0.4);
   }
 
-  .right-panel { width: 250px; background: var(--panel); padding: 10px; border-radius: 8px; display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--border); flex-shrink: 0; }
-  .preview-box { display: flex; flex-direction: column; align-items: center; background: rgba(0,0,0,0.2); padding: 8px; border-radius: 6px; }
+  .right-panel { width: 265px; background: var(--panel); padding: 8px; border-radius: 8px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border); flex-shrink: 0; overflow-y: auto; }  .preview-box { display: flex; flex-direction: column; align-items: center; background: rgba(0,0,0,0.2); padding: 8px; border-radius: 6px; }
   canvas#previewCanvas { background: var(--canvas-bg); image-rendering: pixelated; border: 1px solid var(--border); margin-bottom: 6px; }
   .layers-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
   .layer-item { display: flex; flex-direction: column; gap: 4px; background: var(--btn); padding: 6px 8px; border-radius: 5px; cursor: pointer; font-size: 12px; border: 1px solid transparent; }
@@ -135,11 +134,14 @@
     </select>
     <span class="sep">|</span>
 
+    <button class="danger" onclick="newProject()" title="Começar um projeto novo em branco">📄 Novo Projeto</button>
     <button onclick="openSaveModal()">💾 Salvar Projeto</button>
     <input type="file" id="loadJsonInput" accept=".json,.zip" style="display:none" onchange="loadProject(event)">
     <button onclick="document.getElementById('loadJsonInput').click()">📂 Abrir</button>
+    <input type="file" id="importPartsInput" accept="image/*" multiple style="display:none" onchange="importPartsToTimelines(event)">
+    <button onclick="document.getElementById('importPartsInput').click()" title="Importa uma ou várias partes do personagem para Linhas do Tempo diferentes sem mudar o tamanho da tela">🧩 Importar Partes</button>
     <input type="file" id="importSeqInput" accept="image/*" multiple style="display:none" onchange="importImageSequence(event)">
-    <button onclick="document.getElementById('importSeqInput').click()">🎞️ Importar Seq.</button>
+    <button onclick="document.getElementById('importSeqInput').click()" title="Importa uma sequência de imagens como Frames na Linha do Tempo atual">🎞️ Importar Seq.</button>
     <input type="file" id="importSheetInput" accept="image/*" style="display:none" onchange="openSheetModal(event)">
     <button onclick="document.getElementById('importSheetInput').click()">🧩 Fatiar Sheet</button>
     <button class="success" onclick="openExportSheetModal()">📥 PNG Sheet</button>
@@ -155,6 +157,9 @@
       <div>
         <h4>Ferramentas</h4>
         <div class="tools-grid">
+          <button id="tool-bone" onclick="setTool('bone')" title="Criar novas abas verdes de osso e girar"><span>🦴 Criar Osso</span><span class="shortcut">O</span></button>
+          <button id="tool-riglink" onclick="setTool('riglink')" title="Ligar uma aba verde de osso à imagem de outra Linha do Tempo"><span>🔗 Ligar Osso</span><span class="shortcut">K</span></button>
+          <button id="tool-movebone" onclick="setTool('movebone')" style="grid-column: span 2;" title="Mover e puxar abas de ossos existentes sem criar novos ossos por acidente"><span>✥ Mover / Puxar Abas</span><span class="shortcut">J</span></button>
           <button id="tool-pen" class="active" onclick="setTool('pen')"><span>✏️ Lápis</span><span class="shortcut">B</span></button>
           <button id="tool-move" onclick="setTool('move')"><span>✥ Organizar</span><span class="shortcut">V</span></button>
           <button id="tool-line" onclick="setTool('line')"><span>📏 Linha</span><span class="shortcut">L</span></button>
@@ -210,6 +215,22 @@
           <button onclick="resetWarpBox()" style="font-size:11px; padding:3px 6px; margin-top:2px;" title="Voltar o recorte à forma original">↺ Resetar Deformação</button>
         </div>
 
+        <div id="boneToolBox" style="display:none; flex-direction:column; gap:5px; margin-top:6px; background:rgba(0,0,0,0.22); padding:6px 8px; border-radius:5px; border:1px solid var(--border);">
+          <label style="font-size:11px; font-weight:600; display:flex; align-items:center; gap:5px; cursor:pointer; color:var(--success);" title="Arraste a ponta da mão ou pé e todo o braço/perna dobra automaticamente (Cinemática Inversa IK)">
+            <input type="checkbox" id="boneIkModeCheck" checked> 🧲 Puxar IK (Arrastar Mão/Pé)
+          </label>
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <label for="boneRadiusSlider" style="font-size:11px; font-weight:600;">Raio Skinning:</label>
+            <span id="boneRadiusLabel" style="font-size:11px; font-family:monospace; font-weight:bold;">100% (Tudo)</span>
+          </div>
+          <input type="range" id="boneRadiusSlider" min="3" max="64" value="64" oninput="updateBoneRadiusLabel(parseInt(this.value, 10))" style="width:100%; cursor:pointer; accent-color:#a6e3a1;">
+          <small id="rigStatusText" style="font-size:10px; opacity:0.85; line-height:1.3;"><b>Aba Verde:</b> Move articulação. <b>Ponta Azul:</b> Puxa a mão/pé e dobra todo o membro ligado!</small>
+          <div style="display:flex; gap:4px; margin-top:2px;">
+            <button style="flex:1; font-size:11px; padding:3px;" onclick="clearActiveBone()">🗑️ Remover Osso</button>
+            <button class="success" style="flex:1; font-size:11px; padding:3px;" onclick="commitAllBones()">✅ Fixar Pose</button>
+          </div>
+        </div>
+
 
         <div style="display:flex; align-items:center; justify-content:space-between; margin-top:6px; background:rgba(0,0,0,0.18); padding:5px 8px; border-radius:5px;">
           <label style="font-size:11px; font-weight:600; display:flex; align-items:center; gap:5px; cursor:pointer;">
@@ -263,21 +284,44 @@
     </div>
 
     <div class="right-panel">
-      <div class="preview-box">
-        <h4>Animação</h4>
-        <canvas id="previewCanvas" width="128" height="128"></canvas>
-        <div style="display:flex; gap:6px; align-items:center; width:100%; justify-content:center;">
-          <button id="playBtn" onclick="togglePlay()">▶️ Play</button>
-          <label style="font-size:12px;">FPS:</label>
-          <input type="number" id="fpsInput" value="6" min="1" max="30" style="width:45px;" onchange="updateFPS()">
+      <div class="preview-box" style="padding:6px; flex-shrink:0;">
+        <div style="display:flex; justify-content:space-between; align-items:center; width:100%; margin-bottom:4px;">
+          <h4 style="margin:0;">Animação</h4>
+          <div style="display:flex; gap:4px; align-items:center;">
+            <button id="playBtn" onclick="togglePlay()" style="padding:2px 7px; font-size:11px;">▶️ Play</button>
+            <input type="number" id="fpsInput" value="6" min="1" max="30" title="FPS" style="width:38px; padding:2px 4px; font-size:11px;" onchange="updateFPS()">
+          </div>
+        </div>
+        <canvas id="previewCanvas" width="84" height="84" style="max-height:84px; margin-bottom:0;"></canvas>
+      </div>
+
+      <div style="display:flex; flex-direction:column; flex:1; min-height:130px; border:1px solid var(--border); border-radius:6px; padding:6px; background:rgba(0,0,0,0.15);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; flex-shrink:0;">
+          <h4 style="margin:0;">1. Hierarquia & Camadas (F<span id="layerFrameNum">1</span>)</h4>
+          <button onclick="addLayer()" style="padding:2px 7px;" title="Nova Camada">➕</button>
+        </div>
+        <div class="layers-list" id="layersList" style="flex:1; overflow-y:auto; min-height:85px;"></div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; flex:1; min-height:105px; max-height:145px; border:1px solid var(--border); border-radius:6px; padding:6px; background:rgba(0,0,0,0.15);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; flex-shrink:0;">
+          <h4 style="margin:0;">2. Biblioteca de Partes</h4>
+          <button onclick="saveCurrentLayerToLibrary()" style="padding:2px 6px; font-size:10px;" title="Guardar desenho atual na biblioteca">📥 Guardar</button>
+        </div>
+        <div id="partsLibraryList" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:4px;">
+          <small style="font-size:10px; opacity:0.6;">Use "Importar Partes" ou "Guardar" para listar peças aqui.</small>
         </div>
       </div>
 
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <h4>Camadas (Frame <span id="layerFrameNum">1</span>)</h4>
-        <button onclick="addLayer()" style="padding:3px 8px;">➕</button>
+      <div style="display:flex; flex-direction:column; flex:1; min-height:115px; max-height:165px; border:1px solid var(--border); border-radius:6px; padding:6px; background:rgba(0,0,0,0.15);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; flex-shrink:0;">
+          <h4 style="margin:0;">3. Mover Abas (Ossos)</h4>
+          <button onclick="resetAllBoneSliders()" style="padding:2px 6px; font-size:10px;" title="Zerar rotação de todos os ossos">↺ Zerar</button>
+        </div>
+        <div id="boneSlidersList" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:5px;">
+          <small style="font-size:10px; opacity:0.6;">Crie ossos (O) para gerar barras de controle aqui.</small>
+        </div>
       </div>
-      <div class="layers-list" id="layersList"></div>
     </div>
   </div>
 
@@ -323,6 +367,7 @@
         <div><strong>🟢 Quadrados Verdes (Quinas / Pontas):</strong><br>Encoste e arraste para esticar, redimensionar ou distorcer o vértice.</div>
         <div><strong>🔵 Círculos Azuis (Meio dos Lados):</strong><br>Clique e arraste para <b>envergar (curvar)</b> o segmento.<br>Segure <b>Alt + Arrastar</b> para puxar um novo vértice pontiagudo (quina).</div>
         <div><strong>🎨 Separar Borda e Recheio (Retângulo / Círculo):</strong><br>Com <b>Preencher</b> marcado, clique no <b>interior</b> da forma para arrastar apenas o recheio para fora da borda. Clique na <b>borda</b> (ou dê duplo clique) para mover tudo junto.</div>
+        <div><strong>🟢 Aba Verde Central (Retângulo, Círculo e Deformação):</strong><br>Arraste para <b>girar o objeto inteiro</b>. Segure <b>Ctrl</b> ou <b>Alt + Arrastar</b> para mover o <b>eixo de rotação</b> livremente pela tela.</div>
         <div><strong>✅ Fixar Forma / Seleção:</strong><br>Pressione <b>Enter</b> (ou clique em <b>✅ Fixar</b>) para converter na camada. Pressione <b>Esc / Delete</b> para cancelar.</div>
         <div style="background:rgba(0,0,0,0.2); padding:8px; border-radius:6px;">
           <strong>⌨️ Atalhos Rápidos:</strong><br>
@@ -409,7 +454,7 @@
     canvas.width = GRID_W * pSize;
     canvas.height = GRID_H * pSize;
 
-    const pScale = Math.max(1, Math.floor(128 / maxDim));
+    const pScale = Math.max(1, Math.floor(84 / maxDim));
     preview.width = GRID_W * pScale;
     preview.height = GRID_H * pScale;
   }
@@ -453,6 +498,7 @@
       timelines: timelines.length > 0 ? timelines : [frames],
       timelineVisible,
       timelineOpacity,
+      timelineBones,
       activeTimeline,
       currentFrame,
       currentLayer,
@@ -499,6 +545,7 @@
     timelines = state.timelines;
     timelineVisible = state.timelineVisible || timelines.map(() => true);
     timelineOpacity = state.timelineOpacity || timelines.map(() => 1);
+    timelineBones = state.timelineBones || [];
     activeTimeline = Math.min(state.activeTimeline || 0, timelines.length - 1);
     frames = timelines[activeTimeline];
     currentFrame = Math.min(state.currentFrame, frames.length - 1);
@@ -534,7 +581,7 @@
     }
 
 
-    const map = { b: 'pen', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect', c: 'circle', m: 'select', v: 'move', w: 'wand', d: 'dissolve', t: 'warp', x: 'text' };
+     const map = { o: 'bone', k: 'riglink', j: 'movebone', b: 'pen', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect', c: 'circle', m: 'select', v: 'move', w: 'wand', d: 'dissolve', t: 'warp', x: 'text' };
     if (map[key]) setTool(map[key]);
   });
 
@@ -585,6 +632,19 @@
     document.getElementById('textToolBox').style.display = (t === 'text') ? 'flex' : 'none';
     document.getElementById('dissolveOptionsBox').style.display = (t === 'dissolve') ? 'flex' : 'none';
     document.getElementById('warpSmoothBox').style.display = (t === 'warp') ? 'flex' : 'none';
+    document.getElementById('boneToolBox').style.display = (t === 'bone' || t === 'riglink' || t === 'movebone') ? 'flex' : 'none';
+    if (t === 'movebone') {
+      const st = document.getElementById('rigStatusText');
+      if (st) st.innerHTML = '<b>Modo Seguro:</b> Arraste qualquer <b>aba verde</b> (reposicionar) ou <b>bolinha azul</b> (girar/IK) sem criar novos ossos.';
+    }
+    if (t === 'riglink') {
+      pendingRigParent = null;
+      const st = document.getElementById('rigStatusText');
+      if (st) st.innerHTML = '<b>Passo 1:</b> Clique na <b>aba verde</b> de um osso pai para ligar a outra linha do tempo.';
+    } else if (t === 'bone') {
+      const st = document.getElementById('rigStatusText');
+      if (st) st.innerHTML = '<b>Aba Verde:</b> Arraste para mover o pivô. <b>Ponta Azul:</b> Arraste para girar a imagem (e linhas ligadas).';
+    }
     document.getElementById('selectionActions').style.display = (t === 'select' || t === 'wand' || t === 'text' || activeShape || warpBox || clipboardData) ? 'flex' : 'none';
     if (t === 'text') updateTextPreview();
     drawCanvas();
@@ -805,11 +865,31 @@
 
   function shiftLayerPixels(grid, dx, dy) {
     if (dx === 0 && dy === 0) return;
+
+    // Encontra a caixa envolvente dos pixels desenhados para não deixar sair e apagar nas bordas
+    let minX = GRID_W, maxX = -1, minY = GRID_H, maxY = -1;
+    for (let y = 0; y < GRID_H; y++) {
+      for (let x = 0; x < GRID_W; x++) {
+        if (grid[y][x]) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX === -1) return; // Camada vazia
+
+    // Trava dx e dy nas bordas da tela para nunca cortar nem apagar pixels
+    const clampedDx = Math.max(-minX, Math.min(GRID_W - 1 - maxX, dx));
+    const clampedDy = Math.max(-minY, Math.min(GRID_H - 1 - maxY, dy));
+    if (clampedDx === 0 && clampedDy === 0) return;
+
     const copy = grid.map(row => row.slice());
     for (let y = 0; y < GRID_H; y++) {
       for (let x = 0; x < GRID_W; x++) {
-        const srcX = x - dx;
-        const srcY = y - dy;
+        const srcX = x - clampedDx;
+        const srcY = y - clampedDy;
         grid[y][x] = (srcX >= 0 && srcX < GRID_W && srcY >= 0 && srcY < GRID_H) ? copy[srcY][srcX] : null;
       }
     }
@@ -940,6 +1020,11 @@
       drawWarpBox(ctx, warpBox, pW, pH);
     }
 
+    // 4.6 Esqueleto 2D (Abas Verdes de Rotação e Ligações Pai-Filho)
+    if (timelineBones.some(b => b !== null)) {
+      drawBonesOverlay(ctx, pW, pH);
+    }
+
     // 5. Grade e eixos de espelhamento
     if (showGridLines) {
       ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--grid-line');
@@ -1025,12 +1110,15 @@
         { x: minX, y: maxY },
         { x: minX, y: minY }
       ];
-      return { type, points: pts, curves, closed: true, color: currentColor, filled: isFilled, fillColor, fillOffset: { x: 0, y: 0 } };
+      const pivot = { x: mx, y: my };
+      return { type, points: pts, curves, closed: true, color: currentColor, filled: isFilled, fillColor, fillOffset: { x: 0, y: 0 }, pivot };
     }
     const closed = (type === 'rect');
     const segCount = closed ? pts.length : pts.length - 1;
     const curves = Array(segCount).fill(null);
-    return { type, points: pts, curves, closed, color: currentColor, filled: closed && isFilled, fillColor, fillOffset: { x: 0, y: 0 } };
+    const px = pts.reduce((s, p) => s + p.x, 0) / pts.length;
+    const py = pts.reduce((s, p) => s + p.y, 0) / pts.length;
+    return { type, points: pts, curves, closed, color: currentColor, filled: closed && isFilled, fillColor, fillOffset: { x: 0, y: 0 }, pivot: { x: px, y: py } };
   }
 
   function getShapePolygonSample(shape) {
@@ -1172,6 +1260,23 @@
       targetCtx.fillRect((pt.x + 0.5) * pW - 5, (pt.y + 0.5) * pH - 5, 10, 10);
       targetCtx.strokeRect((pt.x + 0.5) * pW - 5, (pt.y + 0.5) * pH - 5, 10, 10);
     });
+
+    // Aba verde escura de ROTAÇÃO / PIVÔ no centro (Retângulo e Círculo)
+    if (shape.closed) {
+      const piv = shape.pivot || {
+        x: shape.points.reduce((s, p) => s + p.x, 0) / shape.points.length,
+        y: shape.points.reduce((s, p) => s + p.y, 0) / shape.points.length
+      };
+      shape.pivot = piv;
+      const cx = (piv.x + 0.5) * pW;
+      const cy = (piv.y + 0.5) * pH;
+      targetCtx.fillStyle = '#40a02b';
+      targetCtx.strokeStyle = '#11111b';
+      targetCtx.lineWidth = 1.5;
+      targetCtx.fillRect(cx - 5, cy - 5, 10, 10);
+      targetCtx.strokeRect(cx - 5, cy - 5, 10, 10);
+    }
+
     targetCtx.restore();
   }
 
@@ -1368,12 +1473,531 @@
       return;
     }
 
-    // 2. Caso contrário, restaura as abas do último objeto (Círculo, Retângulo, Linha ou Deformação)
     if (lastEditableObject) {
       activateCopiedObject(lastEditableObject, 0);
     } else {
       alert('Selecione uma área primeiro ou crie uma forma para restaurar suas abas de controle.');
     }
+  }
+
+  // --- SISTEMA DE ESQUELETO 2D MULTI-OSSO (PARTE 1: CADEIA & DEFORMAÇÃO) ---
+  let timelineBones = [];
+  let boneDragState = null;
+  let pendingRigParent = null;
+
+
+
+  function cloneGrid(g) {
+    return g.map(row => row.slice());
+  }
+
+  function getBoneLeverLength() {
+    return Math.max(5, Math.min(20, Math.round(Math.max(GRID_W, GRID_H) * 0.08)));
+  }
+
+  function addBoneToTimeline(tlIdx, px, py) {
+    const tl = timelines[tlIdx];
+    if (!tl || !tl[currentFrame]) return;
+    const layer = tl[currentFrame][Math.min(currentLayer, tl[currentFrame].length - 1)];
+    const radius = parseInt(document.getElementById('boneRadiusSlider')?.value) || 64;
+    const len = getBoneLeverLength();
+
+    if (!timelineBones[tlIdx] || !Array.isArray(timelineBones[tlIdx].bones)) {
+      timelineBones[tlIdx] = { baseGrid: cloneGrid(layer.grid), radius, bones: [] };
+    }
+
+    const rig = timelineBones[tlIdx];
+    const prevBoneIdx = rig.bones.length - 1;
+    rig.bones.push({
+      px, py,
+      _origPx: px, _origPy: py,
+      _worldPx: px, _worldPy: py,
+      _worldAngle: 0,
+      tx: px, ty: Math.max(0, py - len),
+      angle: 0,
+      parentBoneIdx: prevBoneIdx >= 0 ? prevBoneIdx : -1,
+      childrenTimelines: []
+    });
+    return rig.bones.length - 1;
+  }
+
+  function computeLocalChainTransforms(rig, externalParentTransform = null) {
+    if (!rig || !rig.bones) return;
+    rig.bones.forEach((b) => {
+      if (b.parentBoneIdx >= 0 && rig.bones[b.parentBoneIdx]) {
+        const p = rig.bones[b.parentBoneIdx];
+        const cosP = Math.cos(p._worldAngle), sinP = Math.sin(p._worldAngle);
+        const relX = b._origPx - p._origPx, relY = b._origPy - p._origPy;
+        b._worldPx = p._worldPx + relX * cosP - relY * sinP;
+        b._worldPy = p._worldPy + relX * sinP + relY * cosP;
+        b._worldAngle = p._worldAngle + b.angle;
+      } else if (externalParentTransform) {
+        const cosP = Math.cos(externalParentTransform.angle), sinP = Math.sin(externalParentTransform.angle);
+        const relX = b._origPx - externalParentTransform.origPx, relY = b._origPy - externalParentTransform.origPy;
+        b._worldPx = externalParentTransform.curPx + relX * cosP - relY * sinP;
+        b._worldPy = externalParentTransform.curPy + relX * sinP + relY * cosP;
+        b._worldAngle = externalParentTransform.angle + b.angle;
+      } else {
+        b._worldPx = b._origPx;
+        b._worldPy = b._origPy;
+        b._worldAngle = b.angle;
+      }
+      b.px = b._worldPx;
+      b.py = b._worldPy;
+    });
+  }
+
+  function renderMultiBoneGrid(rig, externalTransform = null) {
+    const srcGrid = rig.baseGrid;
+    const outGrid = createEmptyGrid(GRID_W, GRID_H);
+    const bones = rig.bones;
+
+    if (!bones || bones.length === 0) {
+      if (!externalTransform) return cloneGrid(srcGrid);
+      for (let sy = 0; sy < GRID_H; sy++) {
+        for (let sx = 0; sx < GRID_W; sx++) {
+          const col = srcGrid[sy][sx];
+          if (!col) continue;
+          const dx = sx - externalTransform.origPx, dy = sy - externalTransform.origPy;
+          const tx = Math.round(externalTransform.curPx + dx * Math.cos(externalTransform.angle) - dy * Math.sin(externalTransform.angle));
+          const ty = Math.round(externalTransform.curPy + dx * Math.sin(externalTransform.angle) + dy * Math.cos(externalTransform.angle));
+          if (tx >= 0 && tx < GRID_W && ty >= 0 && ty < GRID_H) outGrid[ty][tx] = col;
+        }
+      }
+      return outGrid;
+    }
+
+    for (let sy = 0; sy < GRID_H; sy++) {
+      for (let sx = 0; sx < GRID_W; sx++) {
+        const col = srcGrid[sy][sx];
+        if (!col) continue;
+
+        let bestIdx = 0, bestScore = Infinity;
+        bones.forEach((b, idx) => {
+          const childB = bones.find(cb => cb.parentBoneIdx === idx);
+          let dist;
+          if (childB) {
+            const vx = childB._origPx - b._origPx, vy = childB._origPy - b._origPy;
+            const lenSq = vx * vx + vy * vy || 1;
+            const t = Math.max(0, Math.min(1, ((sx - b._origPx) * vx + (sy - b._origPy) * vy) / lenSq));
+            dist = Math.hypot(sx - (b._origPx + t * vx), sy - (b._origPy + t * vy));
+          } else {
+            dist = Math.hypot(sx - b._origPx, sy - b._origPy);
+          }
+          if (dist < bestScore) { bestScore = dist; bestIdx = idx; }
+        });
+
+        const b = bones[bestIdx];
+        const dx = sx - b._origPx, dy = sy - b._origPy;
+        const maxR = rig.radius || 64;
+
+        // Aplica o peso do Raio Skinning (quando < 64px, suaviza a rotação conforme a distância da articulação)
+        let weight = 1;
+        if (maxR < 64) {
+          if (bestScore > maxR) weight = 0;
+          else weight = Math.cos((bestScore / maxR) * (Math.PI / 2));
+        }
+
+        const effAngle = b._worldAngle * weight;
+        const effPx = b._origPx + (b._worldPx - b._origPx) * weight;
+        const effPy = b._origPy + (b._worldPy - b._origPy) * weight;
+        const cos = Math.cos(effAngle), sin = Math.sin(effAngle);
+
+        for (let oy = -0.25; oy <= 0.25; oy += 0.5) {
+          for (let ox = -0.25; ox <= 0.25; ox += 0.5) {
+            const tx = Math.round(effPx + (dx + ox) * cos - (dy + oy) * sin);
+            const ty = Math.round(effPy + (dx + ox) * sin + (dy + oy) * cos);
+            if (tx >= 0 && tx < GRID_W && ty >= 0 && ty < GRID_H) outGrid[ty][tx] = col;
+          }
+        }
+      }
+    }
+    return outGrid;
+  }
+
+  function updateBoneRadiusLabel(val) {
+    const lbl = document.getElementById('boneRadiusLabel');
+    if (lbl) lbl.innerText = val >= 64 ? '100% (Tudo)' : val + 'px';
+    if (timelineBones[activeTimeline]) {
+      timelineBones[activeTimeline].radius = val;
+      applyBonePoseRecursive(activeTimeline);
+      drawCanvas();
+    }
+  }
+  
+    // --- SISTEMA DE ESQUELETO 2D MULTI-OSSO (PARTE 2: HIERARQUIA, IK & OVERLAY) ---
+  function updateRigHierarchy(tlIdx, parentTransform = null, visited = new Set()) {
+    if (visited.has(tlIdx)) return;
+    visited.add(tlIdx);
+
+    const tl = timelines[tlIdx];
+    if (!tl || !tl[currentFrame]) return;
+    const layer = tl[currentFrame][Math.min(currentLayer, tl[currentFrame].length - 1)];
+    const rig = timelineBones[tlIdx];
+
+    if (rig) {
+      if (!rig.baseGrid) rig.baseGrid = cloneGrid(layer.grid);
+      computeLocalChainTransforms(rig, parentTransform);
+      layer.grid = renderMultiBoneGrid(rig, parentTransform);
+
+      rig.bones.forEach((b) => {
+        (b.childrenTimelines || []).forEach(childTlIdx => {
+          if (childTlIdx !== tlIdx) {
+            updateRigHierarchy(childTlIdx, {
+              curPx: b._worldPx, curPy: b._worldPy,
+              origPx: b._origPx, origPy: b._origPy,
+              angle: b._worldAngle
+            }, visited);
+          }
+        });
+      });
+    } else if (parentTransform) {
+      if (!tl._rigBaseGrid) tl._rigBaseGrid = cloneGrid(layer.grid);
+      layer.grid = renderMultiBoneGrid({ baseGrid: tl._rigBaseGrid, bones: [] }, parentTransform);
+    }
+  }
+
+  function applyBonePoseRecursive(tlIdx) {
+    let rootIdx = tlIdx;
+    const seen = new Set([rootIdx]);
+    while (true) {
+      const parentIdx = timelineBones.findIndex((rig, idx) => rig && !seen.has(idx) && rig.bones.some(b => (b.childrenTimelines || []).includes(rootIdx)));
+      if (parentIdx === -1) break;
+      seen.add(parentIdx);
+      rootIdx = parentIdx;
+    }
+    updateRigHierarchy(rootIdx, null);
+  }
+
+  function findParentBoneIndex(childTlIdx) {
+    return timelineBones.findIndex((rig, idx) => rig && idx !== childTlIdx && rig.bones.some(b => (b.childrenTimelines || []).includes(childTlIdx)));
+  }
+
+  function solveTwoBoneIK(parentBone, childBone, grandWorldAngle, mouseX, mouseY) {
+    // Orientação natural original do segmento pai -> filho
+    const restAngleParent = Math.atan2(childBone._origPx - parentBone._origPx, -(childBone._origPy - parentBone._origPy));
+    const upperLen = Math.max(1, Math.hypot(childBone._origPx - parentBone._origPx, childBone._origPy - parentBone._origPy));
+    const lowerLen = getBoneLeverLength();
+
+    const dx = mouseX - parentBone._worldPx;
+    const dy = mouseY - parentBone._worldPy;
+    const rawDist = Math.hypot(dx, dy);
+    const maxReach = upperLen + lowerLen - 0.1;
+    const minReach = Math.abs(upperLen - lowerLen) + 0.1;
+    const dist = Math.max(minReach, Math.min(maxReach, rawDist));
+
+    const cosA1 = Math.max(-1, Math.min(1, (upperLen * upperLen + dist * dist - lowerLen * lowerLen) / (2 * upperLen * dist)));
+    const cosA2 = Math.max(-1, Math.min(1, (upperLen * upperLen + lowerLen * lowerLen - dist * dist) / (2 * upperLen * lowerLen)));
+
+    const targetDir = Math.atan2(dx, -dy);
+    // Determina a direção da dobra pelo lado em que o usuário puxou o mouse em relação ao eixo do braço
+    const cross = (childBone._worldPx - parentBone._worldPx) * dy - (childBone._worldPy - parentBone._worldPy) * dx;
+    const bendDir = Math.abs(childBone.angle) > 0.08 ? (childBone.angle > 0 ? 1 : -1) : (cross >= 0 ? -1 : 1);
+
+    const desiredWorldParent = targetDir - bendDir * Math.acos(cosA1);
+    parentBone.angle = (desiredWorldParent - restAngleParent) - grandWorldAngle;
+    childBone.angle = bendDir * (Math.PI - Math.acos(cosA2));
+  }
+
+  function solveBoneIKDrag(targetTlIdx, targetBoneIdx, mouseX, mouseY) {
+    const rig = timelineBones[targetTlIdx];
+    if (!rig || !rig.bones[targetBoneIdx]) return;
+    const childBone = rig.bones[targetBoneIdx];
+    const useIK = document.getElementById('boneIkModeCheck')?.checked ?? true;
+
+    if (useIK && childBone.parentBoneIdx >= 0 && rig.bones[childBone.parentBoneIdx]) {
+      const parentBone = rig.bones[childBone.parentBoneIdx];
+      const grandBone = parentBone.parentBoneIdx >= 0 ? rig.bones[parentBone.parentBoneIdx] : null;
+      const grandAngle = grandBone ? grandBone._worldAngle : 0;
+      solveTwoBoneIK(parentBone, childBone, grandAngle, mouseX, mouseY);
+      applyBonePoseRecursive(targetTlIdx);
+      return;
+    }
+
+    const parentTlIdx = findParentBoneIndex(targetTlIdx);
+    if (useIK && parentTlIdx !== -1 && timelineBones[parentTlIdx]?.bones?.length > 0) {
+      const parentRig = timelineBones[parentTlIdx];
+      const parentBone = parentRig.bones[parentRig.bones.length - 1];
+      const grandAngle = parentBone.parentBoneIdx >= 0 && parentRig.bones[parentBone.parentBoneIdx] ? parentRig.bones[parentBone.parentBoneIdx]._worldAngle : 0;
+      solveTwoBoneIK(parentBone, childBone, grandAngle, mouseX, mouseY);
+      applyBonePoseRecursive(targetTlIdx);
+      return;
+    }
+
+    // Rotação direta suave (sem salto inicial, usando o delta do mouse)
+    const curMouseAngle = Math.atan2(mouseY - childBone._worldPy, mouseX - childBone._worldPx);
+    if (boneDragState && boneDragState.lastMouseAngle !== undefined) {
+      let delta = curMouseAngle - boneDragState.lastMouseAngle;
+      if (delta > Math.PI) delta -= Math.PI * 2;
+      if (delta < -Math.PI) delta += Math.PI * 2;
+      childBone.angle += delta;
+    }
+    if (boneDragState) boneDragState.lastMouseAngle = curMouseAngle;
+    applyBonePoseRecursive(targetTlIdx);
+  }
+
+  function drawBonesOverlay(targetCtx, pW, pH) {
+    const len = getBoneLeverLength();
+    timelineBones.forEach((rig, tlIdx) => {
+      if (!rig || !rig.bones || timelineVisible[tlIdx] === false) return;
+      const isAct = (tlIdx === activeTimeline);
+
+      rig.bones.forEach((bone, bIdx) => {
+        const px = (bone._worldPx + 0.5) * pW, py = (bone._worldPy + 0.5) * pH;
+        const displayAngle = bone._worldAngle || 0;
+        const nextBone = rig.bones.find(nb => nb.parentBoneIdx === bIdx);
+        const endX = nextBone ? nextBone._worldPx : (bone._worldPx + Math.sin(displayAngle) * len);
+        const endY = nextBone ? nextBone._worldPy : (bone._worldPy - Math.cos(displayAngle) * len);
+
+        // Posição da bolinha azul de rotação: na ponta (se último osso) ou deslocada lateralmente (se osso intermediário)
+        let handleX = endX;
+        let handleY = endY;
+        if (nextBone) {
+          const midX = (bone._worldPx + nextBone._worldPx) / 2;
+          const midY = (bone._worldPy + nextBone._worldPy) / 2;
+          const vx = nextBone._worldPx - bone._worldPx;
+          const vy = nextBone._worldPy - bone._worldPy;
+          const vLen = Math.hypot(vx, vy) || 1;
+          handleX = midX + (-vy / vLen) * 3.2;
+          handleY = midY + (vx / vLen) * 3.2;
+        }
+        bone.tx = handleX;
+        bone.ty = handleY;
+
+        const tx = (endX + 0.5) * pW, ty = (endY + 0.5) * pH;
+        const hx = (handleX + 0.5) * pW, hy = (handleY + 0.5) * pH;
+
+        targetCtx.save();
+        (bone.childrenTimelines || []).forEach(childTlIdx => {
+          const cBone = timelineBones[childTlIdx]?.bones?.[0];
+          const cX = cBone ? (cBone._worldPx + 0.5) * pW : px;
+          const cY = cBone ? (cBone._worldPy + 0.5) * pH : py;
+          targetCtx.strokeStyle = '#f9e2af'; targetCtx.lineWidth = 2; targetCtx.setLineDash([4, 3]);
+          targetCtx.beginPath(); targetCtx.moveTo(px, py); targetCtx.lineTo(cX, cY); targetCtx.stroke();
+          targetCtx.setLineDash([]);
+        });
+
+        targetCtx.strokeStyle = isAct ? '#a6e3a1' : 'rgba(166, 227, 161, 0.55)';
+        targetCtx.lineWidth = 3;
+        targetCtx.beginPath(); targetCtx.moveTo(px, py); targetCtx.lineTo(tx, ty); targetCtx.stroke();
+
+        // Desenha alça azul de rotação em TODOS os ossos (L1.1, L1.2, L1.3...)
+        if (nextBone) {
+          targetCtx.strokeStyle = 'rgba(137, 180, 250, 0.7)';
+          targetCtx.lineWidth = 1.5;
+          targetCtx.beginPath();
+          targetCtx.moveTo(((bone._worldPx + nextBone._worldPx) / 2 + 0.5) * pW, ((bone._worldPy + nextBone._worldPy) / 2 + 0.5) * pH);
+          targetCtx.lineTo(hx, hy);
+          targetCtx.stroke();
+        }
+        targetCtx.fillStyle = '#89b4fa'; targetCtx.strokeStyle = '#11111b'; targetCtx.lineWidth = 1.5;
+        targetCtx.beginPath(); targetCtx.arc(hx, hy, 4.8, 0, Math.PI * 2); targetCtx.fill(); targetCtx.stroke();
+
+        const isSelParent = pendingRigParent && pendingRigParent.tlIdx === tlIdx && pendingRigParent.boneIdx === bIdx;
+        targetCtx.fillStyle = isSelParent ? '#f9e2af' : '#40a02b';
+        targetCtx.strokeStyle = '#11111b'; targetCtx.lineWidth = 1.5;
+        targetCtx.fillRect(px - 5.5, py - 5.5, 11, 11); targetCtx.strokeRect(px - 5.5, py - 5.5, 11, 11);
+
+        targetCtx.fillStyle = '#ffffff'; targetCtx.font = 'bold 10px sans-serif';
+        targetCtx.fillText(`L${tlIdx + 1}.${bIdx + 1}`, px + 8, py + 4);
+        targetCtx.restore();
+      });
+    });
+  }
+
+  function clearActiveBone() {
+    const rig = timelineBones[activeTimeline];
+    if (rig) {
+      if (rig.baseGrid) frames[currentFrame][currentLayer].grid = cloneGrid(rig.baseGrid);
+      timelineBones[activeTimeline] = null;
+      drawCanvas(); saveState();
+    }
+  }
+
+  function syncBonesToCurrentFrame() {
+    timelineBones.forEach((rig, idx) => {
+      if (!rig || !rig.bones) return;
+      const tl = timelines[idx];
+      if (tl && tl[currentFrame]) {
+        const l = tl[currentFrame][Math.min(currentLayer, tl[currentFrame].length - 1)];
+        rig.baseGrid = cloneGrid(l.grid);
+        rig.bones.forEach(b => { b.angle = 0; b._worldAngle = 0; b._origPx = b._worldPx; b._origPy = b._worldPy; });
+      }
+      if (tl) delete tl._rigBaseGrid;
+    });
+  }
+
+  function commitAllBones() {
+    syncBonesToCurrentFrame();
+    drawCanvas(); saveState();
+  }
+
+  // --- CAIXA 3: BARRAS DESLIZANTES CENTRADAS PARA MOVER CADA ABA DE OSSO ---
+  function renderBoneSliders() {
+    const list = document.getElementById('boneSlidersList');
+    if (!list) return;
+    list.innerHTML = '';
+
+    let hasAnyBone = false;
+    timelineBones.forEach((rig, tlIdx) => {
+      if (!rig || !rig.bones || rig.bones.length === 0) return;
+      const tlName = timelines[tlIdx]?.[currentFrame]?.[0]?.name || `Linha ${tlIdx + 1}`;
+
+      rig.bones.forEach((b, bIdx) => {
+        hasAnyBone = true;
+        const deg = Math.round((b.angle || 0) * (180 / Math.PI));
+
+        const card = document.createElement('div');
+        card.style.cssText = `display:flex; flex-direction:column; gap:3px; background:var(--btn); padding:5px 6px; border-radius:4px; border:1px solid ${tlIdx === activeTimeline ? 'var(--success)' : 'var(--border)'};`;
+
+        const topRow = document.createElement('div');
+        topRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; font-size:10px;';
+
+        const titleSpan = document.createElement('span');
+        titleSpan.style.cssText = 'font-weight:bold; cursor:pointer;';
+        titleSpan.innerText = `🦴 L${tlIdx + 1}.${bIdx + 1} (${tlName})`;
+        titleSpan.onclick = () => { switchTimeline(tlIdx); updateUI(); };
+
+        const rightInfo = document.createElement('div');
+        rightInfo.style.cssText = 'display:flex; align-items:center; gap:4px;';
+
+        const degLabel = document.createElement('span');
+        degLabel.style.cssText = 'font-family:monospace; min-width:34px; text-align:right;';
+        degLabel.innerText = `${deg}°`;
+
+        const resetOneBtn = document.createElement('button');
+        resetOneBtn.innerText = '↺';
+        resetOneBtn.style.cssText = 'padding:0px 4px; font-size:10px;';
+        resetOneBtn.title = 'Voltar esta aba para o centro (0°)';
+        resetOneBtn.onclick = () => {
+          b.angle = 0;
+          slider.value = 0;
+          degLabel.innerText = '0°';
+          applyBonePoseRecursive(tlIdx);
+          drawCanvas();
+          saveState();
+        };
+
+        rightInfo.appendChild(degLabel);
+        rightInfo.appendChild(resetOneBtn);
+        topRow.appendChild(titleSpan);
+        topRow.appendChild(rightInfo);
+
+        // Barra de arrastar com o botão começando exatamente no CENTRO (0°)
+        const slider = document.createElement('input');
+        slider.type = 'range';
+        slider.min = '-180';
+        slider.max = '180';
+        slider.step = '1';
+        slider.value = Math.max(-180, Math.min(180, deg));
+        slider.style.cssText = 'width:100%; cursor:pointer; accent-color:#a6e3a1; margin:0;';
+
+        slider.oninput = (e) => {
+          const newDeg = parseInt(e.target.value, 10);
+          b.angle = newDeg * (Math.PI / 180);
+          degLabel.innerText = `${newDeg}°`;
+          applyBonePoseRecursive(tlIdx);
+          drawCanvas();
+        };
+        slider.onchange = () => saveState();
+
+        card.appendChild(topRow);
+        card.appendChild(slider);
+        list.appendChild(card);
+      });
+    });
+
+    if (!hasAnyBone) {
+      list.innerHTML = '<small style="font-size:10px; opacity:0.6;">Crie ossos (O) para gerar barras de controle aqui.</small>';
+    }
+  }
+
+  function resetAllBoneSliders() {
+    timelineBones.forEach((rig, tlIdx) => {
+      if (!rig || !rig.bones) return;
+      rig.bones.forEach(b => { b.angle = 0; });
+      applyBonePoseRecursive(tlIdx);
+    });
+    renderBoneSliders();
+    drawCanvas();
+    saveState();
+  }
+
+  // --- CAIXA 2: BIBLIOTECA DE PARTES DO PERSONAGEM ---
+  let characterPartsLibrary = []; // { name, w, h, grid }
+
+  function renderPartsLibrary() {
+    const list = document.getElementById('partsLibraryList');
+    if (!list) return;
+    list.innerHTML = '';
+
+    if (characterPartsLibrary.length === 0) {
+      list.innerHTML = '<small style="font-size:10px; opacity:0.6;">Use "Importar Partes" ou "Guardar" para listar peças aqui.</small>';
+      return;
+    }
+
+    characterPartsLibrary.forEach((part, idx) => {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; background:var(--btn); padding:4px 6px; border-radius:4px; font-size:11px; border:1px solid var(--border);';
+
+      const nameSpan = document.createElement('span');
+      nameSpan.style.cssText = 'overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:115px; font-weight:600;';
+      nameSpan.innerText = `🧩 ${part.name}`;
+      nameSpan.title = `${part.name} (${part.w}x${part.h})`;
+
+      const btns = document.createElement('div');
+      btns.style.cssText = 'display:flex; gap:3px;';
+
+      // Botão para aplicar/trocar a parte na Linha do Tempo ativa (Slot Swap estilo DragonBones!)
+      const applyBtn = document.createElement('button');
+      applyBtn.innerText = '🔄';
+      applyBtn.style.cssText = 'padding:1px 5px; font-size:10px;';
+      applyBtn.title = 'Encaixar / Trocar imagem na Linha do Tempo ativa';
+      applyBtn.onclick = () => {
+        commitSelection();
+        const resized = createEmptyGrid(GRID_W, GRID_H);
+        for (let y = 0; y < Math.min(part.grid.length, GRID_H); y++) {
+          for (let x = 0; x < Math.min(part.grid[y].length, GRID_W); x++) {
+            resized[y][x] = part.grid[y][x];
+          }
+        }
+        frames[currentFrame][currentLayer].grid = resized;
+        frames[currentFrame][currentLayer].name = part.name;
+        if (timelineBones[activeTimeline]) {
+          timelineBones[activeTimeline].baseGrid = cloneGrid(resized);
+          applyBonePoseRecursive(activeTimeline);
+        }
+        updateUI();
+        saveState();
+      };
+
+      // Botão para inserir em uma nova Linha do Tempo
+      const addTlBtn = document.createElement('button');
+      addTlBtn.innerText = '➕';
+      addTlBtn.className = 'success';
+      addTlBtn.style.cssText = 'padding:1px 5px; font-size:10px;';
+      addTlBtn.title = 'Adicionar esta parte em uma nova Linha do Tempo';
+      addTlBtn.onclick = () => {
+        addTimelineRow();
+        applyBtn.onclick();
+      };
+
+      btns.appendChild(applyBtn);
+      btns.appendChild(addTlBtn);
+      row.appendChild(nameSpan);
+      row.appendChild(btns);
+      list.appendChild(row);
+    });
+  }
+
+  function saveCurrentLayerToLibrary() {
+    const layer = frames[currentFrame][currentLayer];
+    const hasPixels = layer.grid.some(r => r.some(c => c !== null));
+    if (!hasPixels) return alert('Desenhe algo na camada atual antes de guardar na biblioteca!');
+    const partName = prompt('Nome desta parte do personagem (ex: mao_esq, cabeca, espada):', layer.name || `Parte_${characterPartsLibrary.length + 1}`);
+    if (!partName) return;
+    characterPartsLibrary.push({ name: partName.trim(), w: GRID_W, h: GRID_H, grid: cloneGrid(layer.grid) });
+    renderPartsLibrary();
   }
 
     // --- RECORTAR COM DEFORMAÇÃO (1 A 10 SUAVE / LIVRE) ---
@@ -1389,6 +2013,7 @@
   function resetWarpBox() {
     if (!warpBox) return;
     warpBox.corners = warpBox.origCorners.map(c => ({ ...c }));
+    warpBox.pivot = null;
     drawCanvas();
   }
 
@@ -1417,6 +2042,7 @@
       w, h, pixels,
       origCorners: initialCorners.map(c => ({ ...c })),
       corners: initialCorners.map(c => ({ ...c })),
+      pivot: null,
       dragMode: null,
       dragIndex: -1,
       lastMouse: null
@@ -1550,9 +2176,15 @@
       targetCtx.strokeRect(px - 5, py - 5, 10, 10);
     });
 
-    // Alça quadrada verde no CENTRO (gira o objeto inteiro)
-    const centerX = (wb.corners.reduce((s, c) => s + c.x, 0) / 4 + 0.5) * pW;
-    const centerY = (wb.corners.reduce((s, c) => s + c.y, 0) / 4 + 0.5) * pH;
+    // Alça quadrada verde de ROTAÇÃO / PIVÔ (gira o objeto inteiro ou move o pivô com Ctrl/Alt)
+    if (!wb.pivot) {
+      wb.pivot = {
+        x: wb.corners.reduce((s, c) => s + c.x, 0) / 4,
+        y: wb.corners.reduce((s, c) => s + c.y, 0) / 4
+      };
+    }
+    const centerX = (wb.pivot.x + 0.5) * pW;
+    const centerY = (wb.pivot.y + 0.5) * pH;
     targetCtx.fillStyle = '#40a02b';
     targetCtx.strokeStyle = '#11111b';
     targetCtx.lineWidth = 1.5;
@@ -1698,6 +2330,94 @@
     if (!activeLayer.visible) return;
     isDrawing = true;
 
+    // Ferramenta 1 e 3: 🦴 Criar Osso (O) ou ✥ Mover / Puxar Abas (J - modo seguro sem criar ossos)
+    if (currentTool === 'bone' || currentTool === 'movebone') {
+      const hitTol = Math.max(3.0, Math.max(GRID_W, GRID_H) * 0.045);
+      for (let i = 0; i < timelineBones.length; i++) {
+        const rig = timelineBones[i];
+        if (!rig || !rig.bones || timelineVisible[i] === false) continue;
+        for (let bIdx = rig.bones.length - 1; bIdx >= 0; bIdx--) {
+          const b = rig.bones[bIdx];
+          if (Math.hypot(b.tx - x, b.ty - y) <= hitTol) {
+            switchTimeline(i);
+            updateUI();
+            boneDragState = {
+              tlIdx: i,
+              boneIdx: bIdx,
+              mode: 'rotate',
+              startX: x,
+              startY: y,
+              hasMoved: false,
+              lastMouseAngle: Math.atan2(y - b._worldPy, x - b._worldPx)
+            };
+            return;
+          }
+          if (Math.hypot(b._worldPx - x, b._worldPy - y) <= hitTol) {
+            switchTimeline(i);
+            updateUI();
+            boneDragState = { tlIdx: i, boneIdx: bIdx, mode: 'pivot' };
+            return;
+          }
+        }
+      }
+      // Se estiver no modo seguro "Mover Abas", NÃO cria novo osso ao clicar fora!
+      if (currentTool === 'movebone') return;
+
+    const newIdx = addBoneToTimeline(activeTimeline, x, y);
+    boneDragState = { tlIdx: activeTimeline, boneIdx: newIdx, mode: 'pivot' };
+    renderLayers();
+    renderBoneSliders();
+    drawCanvas();
+    return;
+    }
+
+    // Ferramenta 2: 🔗 Ligar Osso (Liga qualquer aba verde de osso à imagem de outra Linha do Tempo)
+    if (currentTool === 'riglink') {
+      const st = document.getElementById('rigStatusText');
+      const hitTol = Math.max(2.2, Math.max(GRID_W, GRID_H) * 0.025);
+      if (pendingRigParent === null) {
+        for (let i = 0; i < timelineBones.length; i++) {
+          const rig = timelineBones[i];
+          if (!rig || !rig.bones || timelineVisible[i] === false) continue;
+          const bIdx = rig.bones.findIndex(b => Math.hypot(b._worldPx - x, b._worldPy - y) <= hitTol);
+          if (bIdx !== -1) {
+            pendingRigParent = { tlIdx: i, boneIdx: bIdx };
+            if (st) st.innerHTML = `✅ Pai: <b>L${i + 1}.${bIdx + 1}</b>.<br><b>Passo 2:</b> Agora clique na <b>imagem</b> de outra Linha do Tempo!`;
+            drawCanvas();
+            return;
+          }
+        }
+        if (st) st.innerHTML = '⚠️ Clique sobre a <b>aba verde</b> de um osso primeiro!';
+      } else {
+        let targetChildTl = -1;
+        for (let i = timelines.length - 1; i >= 0; i--) {
+          if (i === pendingRigParent.tlIdx || timelineVisible[i] === false) continue;
+          const f = timelines[i][currentFrame];
+          if (f && f.some(l => l.visible && l.grid[y] && l.grid[y][x])) {
+            targetChildTl = i;
+            break;
+          }
+        }
+        if (targetChildTl === -1 && activeTimeline !== pendingRigParent.tlIdx) {
+          targetChildTl = activeTimeline;
+        }
+
+        if (targetChildTl !== -1) {
+          const parentBone = timelineBones[pendingRigParent.tlIdx].bones[pendingRigParent.boneIdx];
+          if (!parentBone.childrenTimelines.includes(targetChildTl)) {
+            parentBone.childrenTimelines.push(targetChildTl);
+          }
+          if (st) st.innerHTML = `🔗 Ligado! <b>L${pendingRigParent.tlIdx + 1}.${pendingRigParent.boneIdx + 1}</b> controla a <b>Linha ${targetChildTl + 1}</b>.`;
+          pendingRigParent = null;
+          drawCanvas();
+          saveState();
+        } else if (st) {
+          st.innerHTML = '⚠️ Clique sobre o desenho de <b>outra Linha do Tempo</b>.';
+        }
+      }
+      return;
+    }
+
     if (currentTool === 'select') {
       if (selection && x >= selection.x && x < selection.x + selection.w && y >= selection.y && y < selection.y + selection.h) {
         liftSelection();
@@ -1744,13 +2464,24 @@
           warpBox.dragIndex = cIdx;
           return;
         }
-        // 1.4 Verifica clique na alça verde CENTRAL (gira o objeto inteiro)
-        const centerX = warpBox.corners.reduce((s, c) => s + c.x, 0) / 4;
-        const centerY = warpBox.corners.reduce((s, c) => s + c.y, 0) / 4;
-        if (Math.hypot(centerX - x, centerY - y) <= 1.3) {
-          warpBox.dragMode = 'rotateAll';
-          warpBox.rotCenter = { x: centerX, y: centerY };
-          warpBox.lastAngle = Math.atan2(y - centerY, x - centerX);
+        // 1.4 Verifica clique na alça verde CENTRAL (Ctrl/Alt = move o pivô livremente; normal = gira tudo)
+        if (!warpBox.pivot) {
+          warpBox.pivot = {
+            x: warpBox.corners.reduce((s, c) => s + c.x, 0) / 4,
+            y: warpBox.corners.reduce((s, c) => s + c.y, 0) / 4
+          };
+        }
+        const centerX = warpBox.pivot.x;
+        const centerY = warpBox.pivot.y;
+        if (Math.hypot(centerX - x, centerY - y) <= 1.4) {
+          if (e.ctrlKey || e.altKey) {
+            warpBox.dragMode = 'movePivot';
+            warpBox.lastMouse = { x, y };
+          } else {
+            warpBox.dragMode = 'rotateAll';
+            warpBox.rotCenter = { x: centerX, y: centerY };
+            warpBox.lastAngle = Math.atan2(y - centerY, x - centerX);
+          }
           return;
         }
 
@@ -1812,6 +2543,26 @@
 
     if (['line', 'rect', 'circle'].includes(currentTool)) {
       if (activeShape) {
+        // 0. Verifica clique na aba verde CENTRAL de rotação / pivô (Retângulo e Círculo)
+        if (activeShape.closed) {
+          if (!activeShape.pivot) {
+            activeShape.pivot = {
+              x: activeShape.points.reduce((s, p) => s + p.x, 0) / activeShape.points.length,
+              y: activeShape.points.reduce((s, p) => s + p.y, 0) / activeShape.points.length
+            };
+          }
+          if (Math.hypot(activeShape.pivot.x - x, activeShape.pivot.y - y) <= 1.4) {
+            if (e.ctrlKey || e.altKey) {
+              activeShape.dragMode = 'movePivot';
+              activeShape.lastMouse = { x, y };
+            } else {
+              activeShape.dragMode = 'rotateAll';
+              activeShape.rotCenter = { x: activeShape.pivot.x, y: activeShape.pivot.y };
+              activeShape.lastAngle = Math.atan2(y - activeShape.pivot.y, x - activeShape.pivot.x);
+            }
+            return;
+          }
+        }
         // 1. Verifica se clicou em um vértice/quina (esticar)
         const vIdx = activeShape.points.findIndex(p => Math.hypot(p.x - x, p.y - y) <= 1.2);
         if (vIdx !== -1) {
@@ -1868,7 +2619,7 @@
     drawCanvas();
   });
 
-  canvas.addEventListener('mousemove', (e) => {
+  window.addEventListener('mousemove', (e) => {
     if (isPanning) {
       const container = document.querySelector('.canvas-container');
       container.scrollLeft = panStart.scrollLeft - (e.clientX - panStart.x);
@@ -1881,6 +2632,7 @@
     // Atualiza o ícone do cursor ao passar sobre as alças da forma editável
     if (!isDrawing) {
       if (activeShape && ['line', 'rect', 'circle'].includes(currentTool)) {
+        const overPivot = activeShape.closed && activeShape.pivot && Math.hypot(activeShape.pivot.x - x, activeShape.pivot.y - y) <= 1.4;
         const overVertex = activeShape.points.some(p => Math.hypot(p.x - x, p.y - y) <= 1.2);
         const segCount = activeShape.closed ? activeShape.points.length : activeShape.points.length - 1;
         let overMid = false;
@@ -1890,14 +2642,15 @@
         }
         const overBody = getEditableShapePixelList(activeShape).some(p => Math.hypot(p.x - x, p.y - y) <= 1.5);
 
-        if (overVertex) canvas.style.cursor = 'nwse-resize'; // Canto / Esticar
+        if (overPivot) canvas.style.cursor = (e.ctrlKey || e.altKey) ? 'move' : 'grab';
+        else if (overVertex) canvas.style.cursor = 'nwse-resize'; // Canto / Esticar
         else if (overMid) canvas.style.cursor = 'pointer';    // Curva / Envergar
         else if (overBody) canvas.style.cursor = 'move';      // Cruzeta / Arrastar objeto
         else canvas.style.cursor = 'crosshair';
       } else if (warpBox && currentTool === 'warp') {
-        const cX = warpBox.corners.reduce((s, c) => s + c.x, 0) / 4;
-        const cY = warpBox.corners.reduce((s, c) => s + c.y, 0) / 4;
-        const overCenterRot = Math.hypot(cX - x, cY - y) <= 1.3;
+        const cX = warpBox.pivot ? warpBox.pivot.x : warpBox.corners.reduce((s, c) => s + c.x, 0) / 4;
+        const cY = warpBox.pivot ? warpBox.pivot.y : warpBox.corners.reduce((s, c) => s + c.y, 0) / 4;
+        const overCenterRot = Math.hypot(cX - x, cY - y) <= 1.4;
         const overCorner = warpBox.corners.some(c => Math.hypot(c.x - x, c.y - y) <= 1.5);
         const overRot = overCenterRot || getWarpRotateHandles(warpBox).some(rh => Math.hypot(rh.x - x, rh.y - y) <= 1.5);
         let overEdge = false;
@@ -1923,6 +2676,24 @@
     const cx = Math.max(0, Math.min(GRID_W - 1, x));
     const cy = Math.max(0, Math.min(GRID_H - 1, y));
     const activeLayer = frames[currentFrame][currentLayer];
+
+    if ((currentTool === 'bone' || currentTool === 'movebone') && boneDragState) {
+      const rig = timelineBones[boneDragState.tlIdx];
+      const b = rig?.bones?.[boneDragState.boneIdx];
+      if (b) {
+        if (boneDragState.mode === 'pivot') {
+          b._origPx = cx;
+          b._origPy = cy;
+          applyBonePoseRecursive(boneDragState.tlIdx);
+        } else if (boneDragState.mode === 'rotate') {
+          if (!boneDragState.hasMoved && Math.hypot(x - boneDragState.startX, y - boneDragState.startY) < 0.5) return;
+          boneDragState.hasMoved = true;
+          solveBoneIKDrag(boneDragState.tlIdx, boneDragState.boneIdx, x, y);
+        }
+        drawCanvas();
+      }
+      return;
+    }
 
     if (currentTool === 'move') {
       const dx = cx - dragOffset.x;
@@ -2002,11 +2773,15 @@
           rotateSidePt(warpBox.corners[idxB]);
           warpBox.lastAngle = curAngle;
           canvas.style.cursor = 'grabbing';
+        } else if (warpBox.dragMode === 'movePivot') {
+          warpBox.pivot = { x: cx, y: cy };
+          canvas.style.cursor = 'move';
         } else if (warpBox.dragMode === 'move') {
           const dx = cx - warpBox.lastMouse.x;
           const dy = cy - warpBox.lastMouse.y;
           warpBox.corners.forEach(c => { c.x += dx; c.y += dy; });
           warpBox.origCorners.forEach(c => { c.x += dx; c.y += dy; });
+          if (warpBox.pivot) { warpBox.pivot.x += dx; warpBox.pivot.y += dy; }
           warpBox.lastMouse = { x: cx, y: cy };
         }
         drawCanvas();
@@ -2033,11 +2808,33 @@
             x: 2 * cx - 0.5 * p0.x - 0.5 * p1.x,
             y: 2 * cy - 0.5 * p0.y - 0.5 * p1.y
           };
+        } else if (activeShape.dragMode === 'movePivot') {
+          activeShape.pivot = { x: cx, y: cy };
+          canvas.style.cursor = 'move';
+        } else if (activeShape.dragMode === 'rotateAll') {
+          const { x: centerX, y: centerY } = activeShape.rotCenter;
+          const curAngle = Math.atan2(y - centerY, x - centerX);
+          const delta = curAngle - activeShape.lastAngle;
+          const cos = Math.cos(delta);
+          const sin = Math.sin(delta);
+
+          const rotatePt = (pt) => {
+            const dx = pt.x - centerX;
+            const dy = pt.y - centerY;
+            pt.x = centerX + dx * cos - dy * sin;
+            pt.y = centerY + dx * sin + dy * cos;
+          };
+
+          activeShape.points.forEach(rotatePt);
+          activeShape.curves.forEach(c => { if (c) rotatePt(c); });
+          activeShape.lastAngle = curAngle;
+          canvas.style.cursor = 'grabbing';
         } else if (activeShape.dragMode === 'move') {
           const dx = cx - activeShape.lastMouse.x;
           const dy = cy - activeShape.lastMouse.y;
           activeShape.points.forEach(p => { p.x += dx; p.y += dy; });
           activeShape.curves.forEach(c => { if (c) { c.x += dx; c.y += dy; } });
+          if (activeShape.pivot) { activeShape.pivot.x += dx; activeShape.pivot.y += dy; }
           activeShape.lastMouse = { x: cx, y: cy };
         } else if (activeShape.dragMode === 'moveFill') {
           const dx = cx - activeShape.lastMouse.x;
@@ -2094,16 +2891,56 @@
       }
     }
 
-    isDrawing = false; isDraggingSel = false; shapeStart = null; shapeCurrent = null;
+    const finishedBoneAction = ((currentTool === 'bone' || currentTool === 'movebone') && boneDragState !== null);
+    isDrawing = false; isDraggingSel = false; shapeStart = null; shapeCurrent = null; boneDragState = null;
     drawCanvas();
-    const isFloatingTool = ['picker', 'select', 'wand', 'text', 'warp', 'line', 'rect', 'circle'].includes(currentTool);
-    if (!isFloatingTool) saveState();
+    const isFloatingTool = ['picker', 'select', 'wand', 'text', 'warp', 'line', 'rect', 'circle', 'riglink'].includes(currentTool);
+    if (!isFloatingTool || finishedBoneAction) saveState();
   });
   // --- CAMADAS COM BLEND MODES ---
   function renderLayers() {
     const list = document.getElementById('layersList');
     document.getElementById('layerFrameNum').innerText = currentFrame + 1;
     list.innerHTML = '';
+
+    // Exibe a Hierarquia Multi-Osso (Rig Tree) no topo da Caixa 1
+    if (timelineBones.some(rig => rig && rig.bones && rig.bones.length > 0)) {
+      const rigHeader = document.createElement('div');
+      rigHeader.style.cssText = 'font-size:10px; font-weight:bold; opacity:0.75; margin-bottom:2px; text-transform:uppercase;';
+      rigHeader.innerText = '🦴 Esqueleto (Hierarquia)';
+      list.appendChild(rigHeader);
+
+      const renderTimelineRig = (tlIdx, depth = 0) => {
+        const rig = timelineBones[tlIdx];
+        if (!rig || !rig.bones) return;
+        const tlName = timelines[tlIdx]?.[currentFrame]?.[0]?.name || `Linha ${tlIdx + 1}`;
+
+        rig.bones.forEach((b, bIdx) => {
+          const itemDepth = depth + bIdx;
+          const node = document.createElement('div');
+          node.style.cssText = `display:flex; align-items:center; justify-content:space-between; padding:3px 6px; margin-left:${itemDepth * 10}px; border-radius:4px; font-size:11px; cursor:pointer; background:${tlIdx === activeTimeline ? 'rgba(158, 206, 106, 0.22)' : 'rgba(0,0,0,0.22)'}; border:1px solid ${tlIdx === activeTimeline ? 'var(--success)' : 'transparent'};`;
+          node.innerHTML = `<span>${itemDepth > 0 ? '↳ ' : ''}🦴 <b>L${tlIdx + 1}.${bIdx + 1}</b> (${tlName})</span>`;
+          node.onclick = () => {
+            switchTimeline(tlIdx);
+            updateUI();
+          };
+          list.appendChild(node);
+
+          (b.childrenTimelines || []).forEach(childTlIdx => renderTimelineRig(childTlIdx, itemDepth + 1));
+        });
+      };
+
+      timelineBones.forEach((rig, idx) => {
+        if (rig && rig.bones && rig.bones.length > 0 && findParentBoneIndex(idx) === -1) {
+          renderTimelineRig(idx, 0);
+        }
+      });
+
+      const sepDiv = document.createElement('hr');
+      sepDiv.style.cssText = 'border:0; border-top:1px solid var(--border); margin:4px 0; width:100%;';
+      list.appendChild(sepDiv);
+    }
+
     const layers = frames[currentFrame];
 
     const blendModes = [
@@ -2308,6 +3145,7 @@
           }
           currentFrame = fIdx;
           currentLayer = Math.min(currentLayer, frames[currentFrame].length - 1);
+          syncBonesToCurrentFrame();
           updateUI();
         };
         list.appendChild(btn);
@@ -2365,7 +3203,7 @@
     const ongoingShape = activeShape ? JSON.parse(JSON.stringify(activeShape)) : null;
     const ongoingSelection = (selection && selection.pixels) ? JSON.parse(JSON.stringify(selection)) : null;
 
-    const startEmpty = document.getElementById('newFrameEmptyCheck')?.checked || window.newFrameEmptyMode || false;
+    const startEmpty = document.getElementById('newFrameEmptyCheck')?.checked ?? (window.newFrameEmptyMode !== undefined ? window.newFrameEmptyMode : true);
 
     // 1. Prepara o novo frame: em branco (se marcado) ou cópia limpa do frame atual (se desmarcado)
     const cleanBaseFrame = startEmpty
@@ -2397,6 +3235,7 @@
       document.getElementById('selectionActions').style.display = 'flex';
     }
 
+    syncBonesToCurrentFrame();
     updateUI();
     saveState();
   }
@@ -2413,7 +3252,7 @@
   }
 
 
-  function updateUI() { renderLayers(); renderFrames(); drawCanvas(); }
+  function updateUI() { renderLayers(); renderFrames(); renderBoneSliders(); drawCanvas(); }
 
   // --- PREVIEW ANIMAÇÃO ---
   function renderFrameToContext(frameIndex, targetCtx, width, height) {
@@ -2726,6 +3565,90 @@
     event.target.value = '';
   }
 
+  // --- NOVO PROJETO & IMPORTAR IMAGEM SEM MUDAR O TAMANHO DA TELA ---
+  function newProject() {
+    if (!confirm('Iniciar um Novo Projeto limpará todo o desenho, frames e linhas do tempo atuais. Continuar?')) return;
+    commitSelection();
+    selection = null;
+    activeShape = null;
+    warpBox = null;
+    clipboardData = null;
+    timelineBones = [];
+    boneDragState = null;
+    pendingRigParent = null;
+
+    frames = [createNewFrame(GRID_W, GRID_H)];
+    timelines = [frames];
+    timelineVisible = Array.of(true);
+    timelineOpacity = Array.of(1);
+    activeTimeline = 0;
+    currentFrame = 0;
+    currentLayer = 0;
+    history = [];
+    redoStack = [];
+
+    document.getElementById('projectNameInput').value = 'Meu_Projeto_Pixel';
+    updateCanvasDimensions();
+    saveState();
+    updateUI();
+  }
+
+  async function importPartsToTimelines(event) {
+    const files = Array.from(event.target.files).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    if (!files.length) return;
+    commitSelection();
+
+    // Verifica se a linha do tempo atual já tem pixels desenhados no frame atual
+    const currentHasPixels = frames[currentFrame].some(l => l.grid.some(row => row.some(cell => cell !== null)));
+
+    for (let idx = 0; idx < files.length; idx++) {
+      const file = files[idx];
+      const img = await new Promise(res => {
+        const i = new Image();
+        i.onload = () => res(i);
+        i.src = URL.createObjectURL(file);
+      });
+
+      // Mantém a resolução atual da tela (GRID_W x GRID_H) e copia a parte 1:1 centralizada
+      const drawW = Math.min(img.width, GRID_W);
+      const drawH = Math.min(img.height, GRID_H);
+      const temp = document.createElement('canvas');
+      temp.width = drawW;
+      temp.height = drawH;
+      const tCtx = temp.getContext('2d');
+      tCtx.imageSmoothingEnabled = false;
+      tCtx.drawImage(img, 0, 0, drawW, drawH, 0, 0, drawW, drawH);
+
+      const data = tCtx.getImageData(0, 0, drawW, drawH).data;
+      const newGrid = createEmptyGrid(GRID_W, GRID_H);
+      const offsetX = Math.max(0, Math.floor((GRID_W - drawW) / 2));
+      const offsetY = Math.max(0, Math.floor((GRID_H - drawH) / 2));
+
+      for (let y = 0; y < drawH; y++) {
+        for (let x = 0; x < drawW; x++) {
+          const p = (y * drawW + x) * 4;
+          if (data[p + 3] > 128) {
+            newGrid[offsetY + y][offsetX + x] = "#" + ((1 << 24) + (data[p] << 16) + (data[p + 1] << 8) + data[p + 2]).toString(16).slice(1);
+          }
+        }
+      }
+
+      // Cria uma nova Linha do Tempo se for a 2ª+ parte OU se a linha atual já estiver ocupada
+      if (idx > 0 || currentHasPixels) {
+        addTimelineRow();
+      }
+      const cleanPartName = file.name.replace(/\.[^/.]+$/, '').slice(0, 18) || `Parte ${idx + 1}`;
+      frames[currentFrame][currentLayer].grid = newGrid;
+      frames[currentFrame][currentLayer].name = cleanPartName;
+      characterPartsLibrary.push({ name: cleanPartName, w: GRID_W, h: GRID_H, grid: cloneGrid(newGrid) });
+    }
+
+    renderPartsLibrary();
+    updateUI();
+    saveState();
+    event.target.value = '';
+  }
+  
   function updateSheetSlicePreview() {
     const box = document.getElementById('sheetSlicePreview');
     if (!box || !tempSheetImg) return;
