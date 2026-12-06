@@ -683,17 +683,49 @@
 
   function changeResolution(newW, newH) {
     if (newW === GRID_W && newH === GRID_H) return;
-    if (!confirm(`Mudar a grade para ${newW}x${newH} limpará o desenho atual. Continuar?`)) return;
+    commitSelection();
+    if (timelines.length > 0) timelines[activeTimeline] = frames;
+
+    const oldW = GRID_W;
+    const oldH = GRID_H;
     GRID_W = newW;
     GRID_H = newH;
+
+    // Redimensiona todas as camadas de todos os frames e linhas do tempo preservando os pixels existentes
+    const resizeGrid = (oldGrid) => {
+      const nextGrid = createEmptyGrid(newW, newH);
+      const copyH = Math.min(oldH, newH, oldGrid.length);
+      for (let y = 0; y < copyH; y++) {
+        const copyW = Math.min(oldW, newW, oldGrid[y].length);
+        for (let x = 0; x < copyW; x++) {
+          nextGrid[y][x] = oldGrid[y][x];
+        }
+      }
+      return nextGrid;
+    };
+
+    timelines.forEach((tl) => {
+      tl.forEach((frameLayers) => {
+        frameLayers.forEach((layer) => {
+          layer.grid = resizeGrid(layer.grid);
+        });
+      });
+    });
+
+    // Atualiza também as imagens base dos ossos ativos (se houver)
+    timelineBones.forEach((rig) => {
+      if (rig && rig.baseGrid) {
+        rig.baseGrid = resizeGrid(rig.baseGrid);
+      }
+    });
+
+    frames = timelines[activeTimeline];
     selection = null;
-    frames = [createNewFrame(GRID_W, GRID_H)];
-    timelines = [frames];
-    timelineVisible = Array.of(true);
-    timelineOpacity = Array.of(1);
-    activeTimeline = 0;
-    currentFrame = 0;
-    currentLayer = 0;
+    activeShape = null;
+    warpBox = null;
+    moveSelectedGroups = [];
+    activeMoveDragGroup = null;
+
     updateCanvasDimensions();
     saveState();
     updateUI();
