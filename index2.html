@@ -242,7 +242,8 @@
         <div id="selectionActions" style="display:none; flex-direction:column; gap:4px; margin-top:6px;">
           <div style="display:flex; gap:4px;">
             <button style="flex:1;" onclick="copySelection()" title="Copiar objeto ou seleção com abas (Ctrl+C)">📄 Copiar</button>
-            <button id="pasteBtn" style="flex:1;" onclick="pasteSelection()" title="Colar em qualquer frame ou linha mantendo as abas (Ctrl+V)" disabled>📥 Colar</button>
+            <button style="flex:1;" onclick="cutSelection()" title="Cortar (copiar e remover da tela - Ctrl+X)">✂️ Cortar</button>
+            <button id="pasteBtn" style="flex:1;" onclick="pasteSelection()" title="Colar em qualquer frame ou linha (Ctrl+V)" disabled>📥 Colar</button>
           </div>
           <div style="display:flex; gap:4px;">
             <button style="flex:1;" onclick="duplicateSelection()" title="Ctrl+D">📋 Duplicar</button>
@@ -570,6 +571,7 @@
     if (e.ctrlKey && key === 'z') { e.preventDefault(); undo(); return; }
     if (e.ctrlKey && key === 'y') { e.preventDefault(); redo(); return; }
     if (e.ctrlKey && key === 'c' && (selection || activeShape || warpBox)) { e.preventDefault(); copySelection(); return; }
+    if (e.ctrlKey && key === 'x' && (selection || activeShape || warpBox)) { e.preventDefault(); cutSelection(); return; }
     if (e.ctrlKey && key === 'v' && clipboardData) { e.preventDefault(); pasteSelection(); return; }
     if (e.ctrlKey && key === 'd' && (selection || activeShape || warpBox)) { e.preventDefault(); duplicateSelection(); return; }
     if (key === 'enter') {
@@ -579,9 +581,12 @@
       return;
     }
     if (key === 'delete' || key === 'backspace') {
-      if (selection) { selection = null; drawCanvas(); saveState(); }
-      if (activeShape) { activeShape = null; drawCanvas(); }
-      if (warpBox) { warpBox = null; drawCanvas(); saveState(); }
+      if (selection) {
+        deleteSelectedArea();
+        return;
+      }
+      if (activeShape) { activeShape = null; drawCanvas(); return; }
+      if (warpBox) { warpBox = null; drawCanvas(); saveState(); return; }
       return;
     }
 
@@ -871,36 +876,89 @@
     }
   }
 
-  function shiftLayerPixels(grid, dx, dy) {
-    if (dx === 0 && dy === 0) return;
+  // --- OBJETOS INDEPENDENTES & MULTI-SELEÇÃO (FERRAMENTA ORGANIZAR) ---
+  let moveSelectedGroups = []; // Lista de grupos de pixels selecionados: [ [{x, y, col}, ...], ... ]
+  let activeMoveDragGroup = null; // Conjunto de pixels sendo arrastados no momento
 
-    // Encontra a caixa envolvente dos pixels desenhados para não deixar sair e apagar nas bordas
-    let minX = GRID_W, maxX = -1, minY = GRID_H, maxY = -1;
-    for (let y = 0; y < GRID_H; y++) {
-      for (let x = 0; x < GRID_W; x++) {
-        if (grid[y][x]) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
+  function findConnectedObjectAt(grid, startX, startY) {
+    if (startX < 0 || startX >= GRID_W || startY < 0 || startY >= GRID_H || !grid[startY][startX]) return null;
+    const visited = Array(GRID_H).fill().map(() => Array(GRID_W).fill(false));
+    const stack = [{ x: startX, y: startY }];
+    const pixels = [];
+    visited[startY][startX] = true;
+
+    while (stack.length > 0) {
+      const { x, y } = stack.pop();
+      pixels.push({ x, y, col: grid[y][x] });
+
+      // Conectividade de 8 direções (inclui diagonais para manter traços finos e círculos inteiros!)
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = x + dx, ny = y + dy;
+          if (nx >= 0 && nx < GRID_W && ny >= 0 && ny < GRID_H && !visited[ny][nx] && grid[ny][nx]) {
+            visited[ny][nx] = true;
+            stack.push({ x: nx, y: ny });
+          }
         }
       }
     }
-    if (maxX === -1) return; // Camada vazia
+    return pixels;
+  }
 
-    // Trava dx e dy nas bordas da tela para nunca cortar nem apagar pixels
+  function isSameObjectGroup(gA, gB) {
+    if (!gA || !gB || gA.length !== gB.length) return false;
+    const setA = new Set(gA.map(p => `${p.x},${p.y}`));
+    return gB.every(p => setA.has(`${p.x},${p.y}`));
+  }
+
+  let isLiftedMoveDrag = false; // Indica se o objeto arrastado está flutuando sobre a grade sem apagar os demais
+
+  function liftMoveDragGroup(grid) {
+    if (isLiftedMoveDrag || !activeMoveDragGroup || activeMoveDragGroup.length === 0) return;
+    activeMoveDragGroup.forEach(p => {
+      if (grid[p.y] && grid[p.y][p.x] === p.col) grid[p.y][p.x] = null;
+    });
+    isLiftedMoveDrag = true;
+  }
+
+  function shiftObjectPixelsList(grid, pixelList, dx, dy) {
+    if (!pixelList || pixelList.length === 0 || (dx === 0 && dy === 0)) return;
+
+    // Garante que o objeto sendo arrastado esteja flutuando fora da grade para não apagar os outros ao passar por cima
+    liftMoveDragGroup(grid);
+
+    let minX = GRID_W, maxX = -1, minY = GRID_H, maxY = -1;
+    pixelList.forEach(p => {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    });
+
     const clampedDx = Math.max(-minX, Math.min(GRID_W - 1 - maxX, dx));
     const clampedDy = Math.max(-minY, Math.min(GRID_H - 1 - maxY, dy));
     if (clampedDx === 0 && clampedDy === 0) return;
 
-    const copy = grid.map(row => row.slice());
-    for (let y = 0; y < GRID_H; y++) {
-      for (let x = 0; x < GRID_W; x++) {
-        const srcX = x - clampedDx;
-        const srcY = y - clampedDy;
-        grid[y][x] = (srcX >= 0 && srcX < GRID_W && srcY >= 0 && srcY < GRID_H) ? copy[srcY][srcX] : null;
-      }
+    // Atualiza apenas as coordenadas flutuantes (sem tocar nos outros objetos na grade)
+    pixelList.forEach(p => {
+      p.x += clampedDx;
+      p.y += clampedDy;
+    });
+  }
+
+  function commitActiveMoveDrag() {
+    if (!isLiftedMoveDrag || !activeMoveDragGroup || activeMoveDragGroup.length === 0) {
+      isLiftedMoveDrag = false;
+      return;
     }
+    const grid = frames[currentFrame][currentLayer].grid;
+    activeMoveDragGroup.forEach(p => {
+      if (p.x >= 0 && p.x < GRID_W && p.y >= 0 && p.y < GRID_H) {
+        grid[p.y][p.x] = p.col;
+      }
+    });
+    isLiftedMoveDrag = false;
   }
 
   function magicWandSelect(grid, startX, startY) {
@@ -1020,6 +1078,33 @@
       ctx.lineWidth = 2;
       ctx.setLineDash([4, 4]);
       ctx.strokeRect(selection.x * pW, selection.y * pH, selection.w * pW, selection.h * pH);
+      ctx.restore();
+    }
+
+    // 4.1 Desenha o objeto flutuando enquanto é arrastado com Organizar (sem apagar os demais objetos abaixo!)
+    if (isLiftedMoveDrag && activeMoveDragGroup && activeMoveDragGroup.length > 0) {
+      activeMoveDragGroup.forEach(p => {
+        if (p.x >= 0 && p.x < GRID_W && p.y >= 0 && p.y < GRID_H && p.col) {
+          ctx.fillStyle = p.col;
+          ctx.fillRect(p.x * pW, p.y * pH, pW, pH);
+        }
+      });
+    }
+
+    // 4.2 Destaque visual para objetos selecionados com Ctrl+Clique na ferramenta Organizar
+    if (currentTool === 'move' && moveSelectedGroups.length > 0) {
+      ctx.save();
+      ctx.strokeStyle = '#7aa2f7';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([3, 3]);
+      moveSelectedGroups.forEach(grp => {
+        if (!grp.length) return;
+        const minX = Math.min(...grp.map(p => p.x));
+        const maxX = Math.max(...grp.map(p => p.x));
+        const minY = Math.min(...grp.map(p => p.y));
+        const maxY = Math.max(...grp.map(p => p.y));
+        ctx.strokeRect(minX * pW, minY * pH, (maxX - minX + 1) * pW, (maxY - minY + 1) * pH);
+      });
       ctx.restore();
     }
 
@@ -1392,6 +1477,44 @@
     if (pasteBtn) pasteBtn.disabled = false;
   }
 
+  function deleteSelectedArea() {
+    if (!selection) return;
+    // Se a seleção ainda estava sobre a grade (não arrastada), apaga os pixels daquela área na camada atual
+    if (!selection.pixels) {
+      const grid = frames[currentFrame][currentLayer].grid;
+      for (let sy = 0; sy < selection.h; sy++) {
+        for (let sx = 0; sx < selection.w; sx++) {
+          const gx = selection.x + sx, gy = selection.y + sy;
+          if (gx >= 0 && gx < GRID_W && gy >= 0 && gy < GRID_H) {
+            grid[gy][gx] = null;
+          }
+        }
+      }
+    }
+    selection = null;
+    drawCanvas();
+    saveState();
+  }
+
+  function cutSelection() {
+    if (activeShape) {
+      copySelection();
+      activeShape = null;
+      drawCanvas();
+      return;
+    }
+    if (warpBox) {
+      copySelection();
+      warpBox = null;
+      drawCanvas();
+      saveState();
+      return;
+    }
+    if (selection) {
+      copySelection();
+      deleteSelectedArea();
+    }
+  }
   function activateCopiedObject(item, offsetStep = 0) {
     commitSelection();
 
@@ -2748,8 +2871,35 @@
     }
 
     if (currentTool === 'move') {
+      const clickedObj = findConnectedObjectAt(activeLayer.grid, x, y);
+      if (!clickedObj) {
+        if (!e.ctrlKey) moveSelectedGroups = [];
+        activeMoveDragGroup = null;
+        drawCanvas();
+        return;
+      }
+
+      if (e.ctrlKey) {
+        const existingIdx = moveSelectedGroups.findIndex(g => isSameObjectGroup(g, clickedObj));
+        if (existingIdx !== -1) {
+          moveSelectedGroups.splice(existingIdx, 1);
+        } else {
+          moveSelectedGroups.push(clickedObj);
+        }
+        activeMoveDragGroup = moveSelectedGroups.flat();
+      } else {
+        const isInGroup = moveSelectedGroups.some(g => isSameObjectGroup(g, clickedObj));
+        if (isInGroup && moveSelectedGroups.length > 1) {
+          activeMoveDragGroup = moveSelectedGroups.flat();
+        } else {
+          moveSelectedGroups = [clickedObj];
+          activeMoveDragGroup = clickedObj;
+        }
+      }
+
       dragOffset = { x, y };
       canvas.style.cursor = 'grabbing';
+      drawCanvas();
       return;
     }
 
@@ -3049,8 +3199,8 @@
     if (currentTool === 'move') {
       const dx = cx - dragOffset.x;
       const dy = cy - dragOffset.y;
-      if (dx !== 0 || dy !== 0) {
-        shiftLayerPixels(activeLayer.grid, dx, dy);
+      if ((dx !== 0 || dy !== 0) && activeMoveDragGroup && activeMoveDragGroup.length > 0) {
+        shiftObjectPixelsList(activeLayer.grid, activeMoveDragGroup, dx, dy);
         dragOffset = { x: cx, y: cy };
         drawCanvas();
       }
@@ -3242,6 +3392,9 @@
       }
     }
 
+    if (currentTool === 'move' && isLiftedMoveDrag) {
+      commitActiveMoveDrag();
+    }
     const finishedBoneAction = ((currentTool === 'bone' || currentTool === 'movebone') && boneDragState !== null);
     isDrawing = false; isDraggingSel = false; shapeStart = null; shapeCurrent = null; boneDragState = null;
     drawCanvas();
