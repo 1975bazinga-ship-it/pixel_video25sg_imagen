@@ -148,6 +148,7 @@
     <button class="success" id="exportGifBtn" onclick="exportGIF()">🎬 Exportar GIF</button>
     <button class="success" id="exportZipBtn" onclick="exportZIP()">📦 Exportar ZIP</button>
     <span class="sep">|</span>
+    <button onclick="openPreviewModal()" title="Abrir janela de pré-visualização da animação">🎬 Pré-visualização</button>
     <button onclick="document.getElementById('helpModal').style.display='flex'" title="Guia de ferramentas e atalhos">❓ Ajuda</button>
 	<h1 style="margin:0; font-size:18px;">🕹️ Pixel Editor 2027</h1>
   </div>
@@ -307,18 +308,7 @@
     </div>
 
     <div class="right-panel">
-      <div class="preview-box" style="padding:6px; flex-shrink:0;">
-        <div style="display:flex; justify-content:space-between; align-items:center; width:100%; margin-bottom:4px;">
-          <h4 style="margin:0;">Animação</h4>
-          <div style="display:flex; gap:4px; align-items:center;">
-            <button id="playBtn" onclick="togglePlay()" style="padding:2px 7px; font-size:11px;">▶️ Play</button>
-            <input type="number" id="fpsInput" value="6" min="1" max="30" title="FPS" style="width:38px; padding:2px 4px; font-size:11px;" onchange="updateFPS()">
-          </div>
-        </div>
-        <canvas id="previewCanvas" width="84" height="84" style="max-height:84px; margin-bottom:0;"></canvas>
-      </div>
-
-      <div style="display:flex; flex-direction:column; flex:1; min-height:130px; border:1px solid var(--border); border-radius:6px; padding:6px; background:rgba(0,0,0,0.15);">
+      <div style="display:flex; flex-direction:column; flex:1; min-height:140px; border:1px solid var(--border); border-radius:6px; padding:6px; background:rgba(0,0,0,0.15);">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; flex-shrink:0;">
           <h4 style="margin:0;">1. Hierarquia & Camadas (F<span id="layerFrameNum">1</span>)</h4>
           <button onclick="addLayer()" style="padding:2px 7px;" title="Nova Camada">➕</button>
@@ -381,6 +371,21 @@
       <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:6px;">
         <button onclick="document.getElementById('exportSheetModal').style.display='none'">Cancelar</button>
         <button class="success" onclick="exportSpritesheet()">📥 Baixar PNG Sheet</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="previewModal" onclick="if(event.target===this)closePreviewModal()">
+    <div class="modal" style="width:auto; min-width:280px; max-width:90vw; align-items:center;">
+      <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:12px;">
+        <h3 style="margin:0;">🎬 Pré-visualização</h3>
+        <button onclick="closePreviewModal()">✖</button>
+      </div>
+      <canvas id="previewCanvas" style="margin:6px 0; border-radius:6px; image-rendering:pixelated;"></canvas>
+      <div style="display:flex; gap:8px; align-items:center; justify-content:center; width:100%;">
+        <button id="playBtn" class="success" onclick="togglePlay()">▶️ Play</button>
+        <label style="font-size:12px;">FPS:</label>
+        <input type="number" id="fpsInput" value="6" min="1" max="30" style="width:50px;" onchange="updateFPS()">
       </div>
     </div>
   </div>
@@ -482,9 +487,11 @@
     canvas.width = GRID_W * pSize;
     canvas.height = GRID_H * pSize;
 
-    const pScale = Math.max(1, Math.floor(84 / maxDim));
+    const pScale = Math.max(1, Math.floor(256 / maxDim));
     preview.width = GRID_W * pScale;
     preview.height = GRID_H * pScale;
+    preview.style.width = preview.width + 'px';
+    preview.style.height = preview.height + 'px';
   }
 
   function init() {
@@ -3977,6 +3984,29 @@
     });
   }
 
+
+  function openPreviewModal() {
+    if (timelines.length > 0) timelines[activeTimeline] = frames;
+    const maxDim = Math.max(GRID_W, GRID_H);
+    const pScale = Math.max(1, Math.floor(256 / maxDim));
+    preview.width = GRID_W * pScale;
+    preview.height = GRID_H * pScale;
+    preview.style.width = preview.width + 'px';
+    preview.style.height = preview.height + 'px';
+
+    document.getElementById('previewModal').style.display = 'flex';
+    renderFrameToContext(currentFrame, pCtx, preview.width, preview.height);
+  }
+
+  function closePreviewModal() {
+    if (isPlaying) {
+      isPlaying = false;
+      clearInterval(playInterval);
+      document.getElementById('playBtn').innerText = '▶️ Play';
+    }
+    document.getElementById('previewModal').style.display = 'none';
+    drawCanvas();
+  }
 
   function togglePlay() {
     isPlaying = !isPlaying;
