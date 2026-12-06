@@ -954,13 +954,50 @@
     isLiftedMoveDrag = true;
   }
 
+  function shiftRigChainAndBase(tlIdx, dx, dy, visited = new Set()) {
+    if (visited.has(tlIdx) || (dx === 0 && dy === 0)) return;
+    visited.add(tlIdx);
+
+    const rig = timelineBones[tlIdx];
+    const tl = timelines[tlIdx];
+
+    if (rig) {
+      // Acumula o deslocamento sem jamais apagar ou recortar o baseGrid original!
+      rig.shiftX = (rig.shiftX || 0) + dx;
+      rig.shiftY = (rig.shiftY || 0) + dy;
+
+      (rig.bones || []).forEach(b => {
+        b._origPx += dx;
+        b._origPy += dy;
+        b._worldPx += dx;
+        b._worldPy += dy;
+        b.px += dx;
+        b.py += dy;
+        if (b.tx !== undefined) b.tx += dx;
+        if (b.ty !== undefined) b.ty += dy;
+
+        (b.childrenTimelines || []).forEach(childTlIdx => {
+          if (childTlIdx !== tlIdx && !visited.has(childTlIdx)) {
+            shiftRigChainAndBase(childTlIdx, dx, dy, visited);
+          }
+        });
+      });
+
+      updateRigHierarchy(tlIdx, null);
+    } else if (tl && tl._rigBaseGrid) {
+      tl._rigShiftX = (tl._rigShiftX || 0) + dx;
+      tl._rigShiftY = (tl._rigShiftY || 0) + dy;
+    }
+  }
+
   function shiftObjectPixelsList(grid, pixelList, dx, dy) {
     if (!pixelList || pixelList.length === 0 || (dx === 0 && dy === 0)) return;
 
-    // Garante que o objeto sendo arrastado esteja flutuando fora da grade para não apagar os outros ao passar por cima
+    // 1. Levanta o objeto arrastado da grade para não apagar os demais
     liftMoveDragGroup(grid);
 
-    let minX = GRID_W, maxX = -1, minY = GRID_H, maxY = -1;
+    // 2. Garante que pelo menos 1 pixel do objeto permaneça visível na tela (sem nunca perder o objeto fora da tela)
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     pixelList.forEach(p => {
       if (p.x < minX) minX = p.x;
       if (p.x > maxX) maxX = p.x;
@@ -968,15 +1005,18 @@
       if (p.y > maxY) maxY = p.y;
     });
 
-    const clampedDx = Math.max(-minX, Math.min(GRID_W - 1 - maxX, dx));
-    const clampedDy = Math.max(-minY, Math.min(GRID_H - 1 - maxY, dy));
+    const clampedDx = Math.max(-maxX, Math.min(GRID_W - 1 - minX, dx));
+    const clampedDy = Math.max(-maxY, Math.min(GRID_H - 1 - minY, dy));
     if (clampedDx === 0 && clampedDy === 0) return;
 
-    // Atualiza apenas as coordenadas flutuantes (sem tocar nos outros objetos na grade)
+    // 3. Move todos os pixels em memória (mesmo os que passaram temporariamente da borda!)
     pixelList.forEach(p => {
       p.x += clampedDx;
       p.y += clampedDy;
     });
+
+    // 4. Desloca a cadeia de ossos e o offset do baseGrid sem recortar nenhum pixel
+    shiftRigChainAndBase(activeTimeline, clampedDx, clampedDy);
   }
 
   function commitActiveMoveDrag() {
@@ -1714,26 +1754,33 @@
     const srcGrid = rig.baseGrid;
     const outGrid = createEmptyGrid(GRID_W, GRID_H);
     const bones = rig.bones;
+    const offX = rig.shiftX || 0;
+    const offY = rig.shiftY || 0;
 
     if (!bones || bones.length === 0) {
-      if (!externalTransform) return cloneGrid(srcGrid);
-      for (let sy = 0; sy < GRID_H; sy++) {
-        for (let sx = 0; sx < GRID_W; sx++) {
-          const col = srcGrid[sy][sx];
+      for (let ry = 0; ry < srcGrid.length; ry++) {
+        for (let rx = 0; rx < srcGrid[ry].length; rx++) {
+          const col = srcGrid[ry][rx];
           if (!col) continue;
-          const dx = sx - externalTransform.origPx, dy = sy - externalTransform.origPy;
-          const tx = Math.round(externalTransform.curPx + dx * Math.cos(externalTransform.angle) - dy * Math.sin(externalTransform.angle));
-          const ty = Math.round(externalTransform.curPy + dx * Math.sin(externalTransform.angle) + dy * Math.cos(externalTransform.angle));
-          if (tx >= 0 && tx < GRID_W && ty >= 0 && ty < GRID_H) outGrid[ty][tx] = col;
+          const sx = rx + offX, sy = ry + offY;
+          if (!externalTransform) {
+            if (sx >= 0 && sx < GRID_W && sy >= 0 && sy < GRID_H) outGrid[sy][sx] = col;
+          } else {
+            const dx = sx - externalTransform.origPx, dy = sy - externalTransform.origPy;
+            const tx = Math.round(externalTransform.curPx + dx * Math.cos(externalTransform.angle) - dy * Math.sin(externalTransform.angle));
+            const ty = Math.round(externalTransform.curPy + dx * Math.sin(externalTransform.angle) + dy * Math.cos(externalTransform.angle));
+            if (tx >= 0 && tx < GRID_W && ty >= 0 && ty < GRID_H) outGrid[ty][tx] = col;
+          }
         }
       }
       return outGrid;
     }
 
-    for (let sy = 0; sy < GRID_H; sy++) {
-      for (let sx = 0; sx < GRID_W; sx++) {
-        const col = srcGrid[sy][sx];
+    for (let ry = 0; ry < srcGrid.length; ry++) {
+      for (let rx = 0; rx < srcGrid[ry].length; rx++) {
+        const col = srcGrid[ry][rx];
         if (!col) continue;
+        const sx = rx + offX, sy = ry + offY;
 
         let bestIdx = 0, bestScore = Infinity;
         bones.forEach((b, idx) => {
@@ -2120,6 +2167,8 @@
       if (tl && tl[currentFrame]) {
         const l = tl[currentFrame][Math.min(currentLayer, tl[currentFrame].length - 1)];
         rig.baseGrid = cloneGrid(l.grid);
+        rig.shiftX = 0;
+        rig.shiftY = 0;
         rig.bones.forEach(b => { b.angle = 0; b._worldAngle = 0; b._origPx = b._worldPx; b._origPy = b._worldPy; });
         rig.framePoses = {};
       }
@@ -3229,11 +3278,16 @@
     }
 
     if (currentTool === 'move') {
-      const dx = cx - dragOffset.x;
-      const dy = cy - dragOffset.y;
+      const dx = x - dragOffset.x;
+      const dy = y - dragOffset.y;
       if ((dx !== 0 || dy !== 0) && activeMoveDragGroup && activeMoveDragGroup.length > 0) {
+        const beforeX = activeMoveDragGroup[0].x;
+        const beforeY = activeMoveDragGroup[0].y;
         shiftObjectPixelsList(activeLayer.grid, activeMoveDragGroup, dx, dy);
-        dragOffset = { x: cx, y: cy };
+        const movedX = activeMoveDragGroup[0].x - beforeX;
+        const movedY = activeMoveDragGroup[0].y - beforeY;
+        dragOffset.x += movedX;
+        dragOffset.y += movedY;
         drawCanvas();
       }
       return;
