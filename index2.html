@@ -1488,11 +1488,65 @@
     targetCtx.restore();
   }
 
-  let lastEditableObject = null; // Guarda o último objeto com abas para restaurar quando necessário
+  let lastEditableObject = null;
+  let committedShapesHistory = []; // Lista de todas as formas modeladas (Linha, Círculo, Retângulo, Lápis) com sua geometria exata
+  let currentPenStrokePoints = []; // Guarda os pontos do traço atual do Lápis
+
+  function registerCommittedShape(shapeObj) {
+    const copy = JSON.parse(JSON.stringify(shapeObj));
+    copy.dragMode = null;
+    const pixels = [
+      ...getEditableShapePixelList(copy),
+      ...(copy.closed && copy.filled ? getEditableShapeFillPixels(copy) : [])
+    ];
+    committedShapesHistory.push({
+      tlIdx: activeTimeline,
+      frameIdx: currentFrame,
+      layerIdx: currentLayer,
+      shape: copy,
+      pixels
+    });
+    if (committedShapesHistory.length > 80) committedShapesHistory.shift();
+    lastEditableObject = { kind: 'shape', data: copy };
+  }
+
+  function buildShapeFromPencilStroke(rawPts, color) {
+    if (!rawPts || rawPts.length < 2) return null;
+    // Simplifica os pontos do traço de lápis mantendo a curva fiel com até 6 vértices articulados
+    const step = Math.max(1, Math.floor(rawPts.length / 5));
+    const sampled = [];
+    for (let i = 0; i < rawPts.length; i += step) sampled.push({ x: rawPts[i].x, y: rawPts[i].y });
+    const last = rawPts[rawPts.length - 1];
+    if (sampled[sampled.length - 1].x !== last.x || sampled[sampled.length - 1].y !== last.y) {
+      sampled.push({ x: last.x, y: last.y });
+    }
+    if (sampled.length < 2) return null;
+
+    const first = sampled[0];
+    const isClosed = sampled.length >= 4 && Math.hypot(first.x - last.x, first.y - last.y) <= 2.5;
+    if (isClosed) sampled.pop();
+
+    const segCount = isClosed ? sampled.length : sampled.length - 1;
+    const curves = Array(segCount).fill(null);
+    const px = sampled.reduce((s, p) => s + p.x, 0) / sampled.length;
+    const py = sampled.reduce((s, p) => s + p.y, 0) / sampled.length;
+
+    return {
+      type: 'line',
+      points: sampled,
+      curves,
+      closed: isClosed,
+      color,
+      filled: false,
+      fillColor: color,
+      fillOffset: { x: 0, y: 0 },
+      pivot: { x: px, y: py }
+    };
+  }
 
   function commitActiveShape() {
     if (!activeShape) return;
-    lastEditableObject = { kind: 'shape', data: JSON.parse(JSON.stringify(activeShape)) };
+    registerCommittedShape(activeShape);
     const grid = frames[currentFrame][currentLayer].grid;
     // 1. Grava o recheio
     if (activeShape.closed && activeShape.filled) {
@@ -1903,44 +1957,75 @@
   }
 
   function restoreEditableHandles() {
-    // 1. Se houver uma seleção retangular ativa, converte ela na hora em caixa com todas as abas de controle (warpBox)
+    const grid = frames[currentFrame][currentLayer].grid;
+
     if (selection) {
-      liftSelection();
-      const wb = {
-        w: selection.w,
-        h: selection.h,
-        pixels: selection.pixels,
-        origCorners: [
-          { x: selection.x, y: selection.y },
-          { x: selection.x + selection.w - 1, y: selection.y },
-          { x: selection.x + selection.w - 1, y: selection.y + selection.h - 1 },
-          { x: selection.x, y: selection.y + selection.h - 1 }
-        ],
-        corners: [
-          { x: selection.x, y: selection.y },
-          { x: selection.x + selection.w - 1, y: selection.y },
-          { x: selection.x + selection.w - 1, y: selection.y + selection.h - 1 },
-          { x: selection.x, y: selection.y + selection.h - 1 }
-        ],
-        dragMode: null,
-        dragIndex: -1,
-        lastMouse: null
-      };
-      selection = null;
-      warpBox = wb;
-      currentTool = 'warp';
-      document.querySelectorAll('.tools-grid button').forEach(b => b.classList.remove('active'));
-      document.getElementById('tool-warp').classList.add('active');
-      document.getElementById('warpSmoothBox').style.display = 'flex';
-      document.getElementById('selectionActions').style.display = 'flex';
-      drawCanvas();
-      return;
+      const selX0 = selection.x;
+      const selY0 = selection.y;
+      const selX1 = selection.x + selection.w - 1;
+      const selY1 = selection.y + selection.h - 1;
+
+      // 1. Procura a forma modelada mais recente (Linha, Círculo, Retângulo ou Lápis) que toca na área selecionada
+      let matchedIndex = -1;
+      for (let i = committedShapesHistory.length - 1; i >= 0; i--) {
+        const entry = committedShapesHistory[i];
+        if (entry.tlIdx !== activeTimeline || entry.frameIdx !== currentFrame || entry.layerIdx !== currentLayer) continue;
+
+        const hitsSelection = entry.pixels.some(p => p.x >= selX0 && p.x <= selX1 && p.y >= selY0 && p.y <= selY1);
+        if (hitsSelection) {
+          matchedIndex = i;
+          break;
+        }
+      }
+
+      if (matchedIndex !== -1) {
+        const found = committedShapesHistory.splice(matchedIndex, 1)[0];
+
+        // Remove da grade os pixels antigos dessa forma para você continuar modelando limpa de onde parou!
+        found.pixels.forEach(pt => {
+          applyMirrorCoords(pt.x, pt.y, (mx, my) => {
+            applyBrushAt(mx, my, (bx, by) => {
+              if (bx >= 0 && bx < GRID_W && by >= 0 && by < GRID_H) {
+                grid[by][bx] = null;
+              }
+            });
+          });
+        });
+
+        selection = null;
+        activateCopiedObject({ kind: 'shape', data: found.shape }, 0);
+        saveState();
+        return;
+      }
+
+      // 2. Se for um desenho livre sem forma registrada, extrai o contorno real do desenho selecionado como Linha/Polígono articulado
+      const extractedPts = [];
+      for (let sy = selY0; sy <= selY1; sy++) {
+        for (let sx = selX0; sx <= selX1; sx++) {
+          if (sx >= 0 && sx < GRID_W && sy >= 0 && sy < GRID_H && grid[sy][sx]) {
+            extractedPts.push({ x: sx, y: sy, col: grid[sy][sx] });
+          }
+        }
+      }
+
+      if (extractedPts.length >= 2) {
+        const strokeColor = extractedPts[0].col;
+        extractedPts.forEach(p => { grid[p.y][p.x] = null; });
+        const rebuiltShape = buildShapeFromPencilStroke(extractedPts, strokeColor);
+        selection = null;
+        if (rebuiltShape) {
+          activateCopiedObject({ kind: 'shape', data: rebuiltShape }, 0);
+          saveState();
+          return;
+        }
+      }
     }
 
-    if (lastEditableObject) {
+    // 3. Se clicou direto em Restaurar Abas sem seleção, restaura a última forma modelada
+    if (lastEditableObject && lastEditableObject.kind === 'shape') {
       activateCopiedObject(lastEditableObject, 0);
     } else {
-      alert('Selecione uma área primeiro ou crie uma forma para restaurar suas abas de controle.');
+      alert('Selecione a forma (Linha, Círculo, Retângulo ou traço) e clique em Restaurar Abas para continuar editando.');
     }
   }
 
@@ -3000,7 +3085,6 @@
 
   function commitWarpBox() {
     if (!warpBox) return;
-    lastEditableObject = { kind: 'warp', data: JSON.parse(JSON.stringify(warpBox)) };
     const grid = frames[currentFrame][currentLayer].grid;
     getWarpedPixelsList(warpBox).forEach(p => {
       if (p.x >= 0 && p.x < GRID_W && p.y >= 0 && p.y < GRID_H) {
@@ -3481,7 +3565,10 @@
     }
 
 
-    if (currentTool === 'pen') applyMirrorCoords(x, y, (mx, my) => applyBrushAt(mx, my, (bx, by) => activeLayer.grid[by][bx] = currentColor));
+    if (currentTool === 'pen') {
+      currentPenStrokePoints = [{ x, y }];
+      applyMirrorCoords(x, y, (mx, my) => applyBrushAt(mx, my, (bx, by) => activeLayer.grid[by][bx] = currentColor));
+    }
     if (currentTool === 'dissolve') applyMirrorCoords(x, y, (mx, my) => applyDissolveAt(mx, my, activeLayer.grid, currentColor));
     if (currentTool === 'eraser') applyMirrorCoords(x, y, (mx, my) => applyBrushAt(mx, my, (bx, by) => activeLayer.grid[by][bx] = null));
     if (currentTool === 'fill') applyMirrorCoords(x, y, (mx, my) => floodFill(activeLayer.grid, mx, my, activeLayer.grid[my][mx], currentColor));
@@ -3763,7 +3850,11 @@
     }
 
 
-    if (currentTool === 'pen') applyMirrorCoords(cx, cy, (mx, my) => applyBrushAt(mx, my, (bx, by) => activeLayer.grid[by][bx] = currentColor));
+    if (currentTool === 'pen') {
+      const lastPt = currentPenStrokePoints[currentPenStrokePoints.length - 1];
+      if (!lastPt || lastPt.x !== cx || lastPt.y !== cy) currentPenStrokePoints.push({ x: cx, y: cy });
+      applyMirrorCoords(cx, cy, (mx, my) => applyBrushAt(mx, my, (bx, by) => activeLayer.grid[by][bx] = currentColor));
+    }
     if (currentTool === 'dissolve') applyMirrorCoords(cx, cy, (mx, my) => applyDissolveAt(mx, my, activeLayer.grid, currentColor));
     if (currentTool === 'eraser') applyMirrorCoords(cx, cy, (mx, my) => applyBrushAt(mx, my, (bx, by) => activeLayer.grid[by][bx] = null));
     drawCanvas();
@@ -3804,6 +3895,11 @@
 
     if (currentTool === 'move' && isLiftedMoveDrag) {
       commitActiveMoveDrag();
+    }
+    if (currentTool === 'pen' && currentPenStrokePoints.length >= 2) {
+      const penShape = buildShapeFromPencilStroke(currentPenStrokePoints, currentColor);
+      if (penShape) registerCommittedShape(penShape);
+      currentPenStrokePoints = [];
     }
     const finishedBoneAction = ((currentTool === 'bone' || currentTool === 'movebone') && boneDragState !== null);
     isDrawing = false; isDraggingSel = false; shapeStart = null; shapeCurrent = null; boneDragState = null;
