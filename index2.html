@@ -276,10 +276,21 @@
               <option value="linear-v">▮ Barra Vertical</option>
               <option value="linear-d">📐 Barra Diagonal</option>
             </select>
-            <div style="display:flex; align-items:center; gap:5px;">
-              <input type="color" id="gradColorStart" value="#ffffff" title="Cor Inicial / Centro" onchange="updateGradientPreviewBar()" style="width:26px; height:24px;">
-              <div id="gradPreviewBar" style="flex:1; height:16px; border-radius:4px; border:1px solid var(--border); background:radial-gradient(circle, #ffffff, #1e66f5);"></div>
-              <input type="color" id="gradColorEnd" value="#1e66f5" title="Cor Final / Borda" onchange="updateGradientPreviewBar()" style="width:26px; height:24px;">
+
+            <!-- Barra de Gradiente + Trilha Interativa de Pontos (Color Stops) -->
+            <div style="display:flex; flex-direction:column; gap:2px; padding:2px 4px;">
+              <div id="gradPreviewBar" style="width:100%; height:18px; border-radius:4px; border:1px solid var(--border);"></div>
+              <div id="gradStopsTrack" onmousedown="handleGradTrackMouseDown(event)" title="Clique para adicionar um ponto de cor; arraste para ajustar a espessura/posição" style="position:relative; width:100%; height:16px; cursor:copy; background:rgba(0,0,0,0.22); border-radius:3px;"></div>
+            </div>
+
+            <!-- Editor do Ponto Selecionado -->
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:4px; background:rgba(0,0,0,0.18); padding:4px 6px; border-radius:4px;">
+              <div style="display:flex; align-items:center; gap:4px;">
+                <input type="color" id="gradActiveStopColor" value="#ffffff" title="Cor do ponto selecionado" oninput="updateSelectedGradStopColor(this.value)" style="width:24px; height:22px;">
+                <span style="font-size:10px; opacity:0.8;">Pos:</span>
+                <span id="gradActiveStopPos" style="font-size:10px; font-family:monospace; font-weight:bold;">0%</span>
+              </div>
+              <button id="delGradStopBtn" onclick="deleteSelectedGradStop()" style="padding:2px 6px; font-size:10px;" title="Excluir ponto selecionado (mínimo 2 pontos)">🗑️</button>
             </div>
           </div>
         </div>
@@ -657,6 +668,9 @@
     currentColor = c;
     document.getElementById('colorPicker').value = c;
     document.getElementById('hexDisplay').innerText = c.toUpperCase();
+    if (document.getElementById('gradientFillCheck')?.checked) {
+      updateSelectedGradStopColor(c);
+    }
     renderPalette();
     if (currentTool === 'eraser' || currentTool === 'picker') setTool('pen');
   }
@@ -1503,26 +1517,151 @@
 
 
   
+  // --- EDITOR DE GRADIENTE MULTI-PONTOS (COLOR STOPS) ---
+  let gradientStops = [
+    { id: 1, pos: 0, color: '#ffffff' },
+    { id: 2, pos: 1, color: '#1e66f5' }
+  ];
+  let selectedGradStopId = 1;
+  let draggingGradStopId = null;
+  let nextGradStopUid = 3;
+
   function toggleGradientControls(checked) {
     const box = document.getElementById('gradientControlsBox');
     if (box) box.style.display = checked ? 'flex' : 'none';
     if (checked) {
-      document.getElementById('gradColorStart').value = currentColor;
-      updateGradientPreviewBar();
+      const selStop = gradientStops.find(s => s.id === selectedGradStopId) || gradientStops[0];
+      if (selStop) selStop.color = currentColor;
+      renderGradientStopsUI();
     }
   }
+
+  function getSortedGradStops() {
+    return [...gradientStops].sort((a, b) => a.pos - b.pos);
+  }
+
+  function sampleMultiStopGradient(t) {
+    const clamped = Math.max(0, Math.min(1, t));
+    const sorted = getSortedGradStops();
+    if (sorted.length === 0) return currentColor;
+    if (clamped <= sorted[0].pos) return sorted[0].color;
+    if (clamped >= sorted[sorted.length - 1].pos) return sorted[sorted.length - 1].color;
+
+    for (let i = 0; i < sorted.length - 1; i++) {
+      const sA = sorted[i];
+      const sB = sorted[i + 1];
+      if (clamped >= sA.pos && clamped <= sB.pos) {
+        const span = sB.pos - sA.pos;
+        const localT = span <= 0.0001 ? 0 : (clamped - sA.pos) / span;
+        return interpolateHexColors(sA.color, sB.color, localT);
+      }
+    }
+    return sorted[sorted.length - 1].color;
+  }
+
+  function renderGradientStopsUI() {
+    const track = document.getElementById('gradStopsTrack');
+    const colorInput = document.getElementById('gradActiveStopColor');
+    const posLabel = document.getElementById('gradActiveStopPos');
+    const delBtn = document.getElementById('delGradStopBtn');
+    if (!track) return;
+
+    track.innerHTML = '';
+    gradientStops.forEach(stop => {
+      const isSel = stop.id === selectedGradStopId;
+      const handle = document.createElement('div');
+      handle.style.cssText = `
+        position: absolute;
+        left: calc(${stop.pos * 100}% - 6px);
+        top: 1px;
+        width: 12px;
+        height: 13px;
+        background: ${stop.color};
+        border: 2px solid ${isSel ? '#ffffff' : '#11111b'};
+        box-shadow: 0 0 0 1px #000;
+        border-radius: 2px 2px 4px 4px;
+        cursor: ew-resize;
+        z-index: ${isSel ? 3 : 2};
+      `;
+      handle.title = `Ponto ${Math.round(stop.pos * 100)}% (${stop.color}) - Arraste para mover`;
+      handle.onmousedown = (e) => {
+        e.stopPropagation();
+        selectedGradStopId = stop.id;
+        draggingGradStopId = stop.id;
+        renderGradientStopsUI();
+      };
+      track.appendChild(handle);
+    });
+
+    const activeStop = gradientStops.find(s => s.id === selectedGradStopId) || gradientStops[0];
+    if (activeStop) {
+      if (colorInput) colorInput.value = activeStop.color;
+      if (posLabel) posLabel.innerText = Math.round(activeStop.pos * 100) + '%';
+    }
+    if (delBtn) delBtn.disabled = gradientStops.length <= 2;
+
+    updateGradientPreviewBar();
+  }
+
+  function handleGradTrackMouseDown(e) {
+    const track = document.getElementById('gradStopsTrack');
+    if (!track) return;
+    const rect = track.getBoundingClientRect();
+    const pos = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+
+    // Cria um novo marcador na posição clicada com a cor interpolada daquele ponto!
+    const newStop = {
+      id: nextGradStopUid++,
+      pos: Number(pos.toFixed(3)),
+      color: sampleMultiStopGradient(pos)
+    };
+    gradientStops.push(newStop);
+    selectedGradStopId = newStop.id;
+    draggingGradStopId = newStop.id;
+    renderGradientStopsUI();
+  }
+
+  function updateSelectedGradStopColor(newHex) {
+    const stop = gradientStops.find(s => s.id === selectedGradStopId);
+    if (!stop) return;
+    stop.color = newHex;
+    renderGradientStopsUI();
+  }
+
+  function deleteSelectedGradStop() {
+    if (gradientStops.length <= 2) return;
+    const idx = gradientStops.findIndex(s => s.id === selectedGradStopId);
+    if (idx !== -1) {
+      gradientStops.splice(idx, 1);
+      selectedGradStopId = gradientStops[Math.max(0, idx - 1)].id;
+      renderGradientStopsUI();
+    }
+  }
+
+  window.addEventListener('mousemove', (e) => {
+    if (draggingGradStopId === null) return;
+    const track = document.getElementById('gradStopsTrack');
+    if (!track) return;
+    const rect = track.getBoundingClientRect();
+    const pos = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    const stop = gradientStops.find(s => s.id === draggingGradStopId);
+    if (stop) {
+      stop.pos = Number(pos.toFixed(3));
+      renderGradientStopsUI();
+    }
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (draggingGradStopId !== null) draggingGradStopId = null;
+  });
 
   function updateGradientPreviewBar() {
     const bar = document.getElementById('gradPreviewBar');
     if (!bar) return;
-    const c1 = document.getElementById('gradColorStart')?.value || '#ffffff';
-    const c2 = document.getElementById('gradColorEnd')?.value || '#1e66f5';
-    const type = document.getElementById('gradientTypeSelect')?.value || 'radial';
-
-    if (type === 'radial') bar.style.background = `radial-gradient(circle, ${c1}, ${c2})`;
-    else if (type === 'linear-v') bar.style.background = `linear-gradient(to bottom, ${c1}, ${c2})`;
-    else if (type === 'linear-d') bar.style.background = `linear-gradient(135deg, ${c1}, ${c2})`;
-    else bar.style.background = `linear-gradient(to right, ${c1}, ${c2})`;
+    const sorted = getSortedGradStops();
+    const stopsCss = sorted.map(s => `${s.color} ${Math.round(s.pos * 100)}%`).join(', ');
+    // A barra de controle exibe sempre a distribuição horizontal das paradas para facilitar o ajuste fino
+    bar.style.background = `linear-gradient(to right, ${stopsCss})`;
   }
 
   function hexToRgbObj(hex) {
@@ -1546,7 +1685,7 @@
     const useGradient = document.getElementById('gradientFillCheck')?.checked || false;
     if (!useGradient && target === replacement) return;
 
-    // 1. Coleta todos os pixels conectados da área clicada (algoritmo iterativo rápido)
+    // 1. Coleta todos os pixels conectados da área clicada
     const visited = Array(GRID_H).fill().map(() => Array(GRID_W).fill(false));
     const stack = [{ x: startX, y: startY }];
     const region = [];
@@ -1572,19 +1711,15 @@
       }
     }
 
-    // 2. Aplica cor sólida normal ou Gradiente (Esférico / Barra)
+    // 2. Aplica cor sólida normal ou Gradiente Multi-Pontos (Esférico / Barra)
     if (!useGradient) {
       region.forEach(p => { grid[p.y][p.x] = replacement; });
       return;
     }
 
-    const cStart = document.getElementById('gradColorStart')?.value || currentColor;
-    const cEnd = document.getElementById('gradColorEnd')?.value || '#000000';
     const gradType = document.getElementById('gradientTypeSelect')?.value || 'radial';
-
     const spanW = Math.max(1, maxX - minX);
     const spanH = Math.max(1, maxY - minY);
-    // Raio máximo a partir do ponto exato onde você clicou com o Balde (permite deslocar o brilho esférico!)
     const maxRadius = Math.max(
       1,
       Math.hypot(startX - minX, startY - minY),
@@ -1604,7 +1739,7 @@
       } else if (gradType === 'linear-d') {
         t = ((p.x - minX) / spanW + (p.y - minY) / spanH) / 2;
       }
-      grid[p.y][p.x] = interpolateHexColors(cStart, cEnd, t);
+      grid[p.y][p.x] = sampleMultiStopGradient(t);
     });
   }
 
@@ -1820,6 +1955,109 @@
     return g.map(row => row.slice());
   }
 
+  function updateBoneRadiusLabel(val) {
+    const lbl = document.getElementById('boneRadiusLabel');
+    if (lbl) lbl.innerText = val >= 64 ? '100% (Tudo)' : val + 'px';
+    if (timelineBones[activeTimeline]) {
+      timelineBones[activeTimeline].radius = val;
+      applyBonePoseRecursive(activeTimeline);
+      drawCanvas();
+    }
+  }
+
+  function findParentBoneIndex(childTlIdx) {
+    return timelineBones.findIndex((rig, idx) => rig && idx !== childTlIdx && (rig.bones || []).some(b => (b.childrenTimelines || []).includes(childTlIdx)));
+  }
+
+  function findParentBoneLink(tlIdx, boneIdx) {
+    const rig = timelineBones[tlIdx];
+    if (!rig || !rig.bones[boneIdx]) return null;
+    const b = rig.bones[boneIdx];
+
+    if (b.parentBoneIdx >= 0 && rig.bones[b.parentBoneIdx]) {
+      return { tlIdx, boneIdx: b.parentBoneIdx };
+    }
+
+    if (boneIdx === 0) {
+      for (let pTl = 0; pTl < timelineBones.length; pTl++) {
+        const pRig = timelineBones[pTl];
+        if (!pRig || !pRig.bones || pTl === tlIdx) continue;
+        const pBoneIdx = pRig.bones.findIndex(pb => (pb.childrenTimelines || []).includes(tlIdx));
+        if (pBoneIdx !== -1) {
+          return { tlIdx: pTl, boneIdx: pBoneIdx };
+        }
+      }
+    }
+    return null;
+  }
+
+  function updateRigHierarchy(tlIdx, parentTransform = null, visited = new Set()) {
+    if (visited.has(tlIdx)) return;
+    visited.add(tlIdx);
+
+    const tl = timelines[tlIdx];
+    if (!tl || !tl[currentFrame]) return;
+    const layer = tl[currentFrame][Math.min(currentLayer, tl[currentFrame].length - 1)];
+    const rig = timelineBones[tlIdx];
+
+    if (rig) {
+      if (!rig.baseGrid) rig.baseGrid = cloneGrid(layer.grid);
+      computeLocalChainTransforms(rig, parentTransform);
+      layer.grid = renderMultiBoneGrid(rig, parentTransform);
+
+      rig.bones.forEach((b) => {
+        (b.childrenTimelines || []).forEach(childTlIdx => {
+          if (childTlIdx !== tlIdx) {
+            updateRigHierarchy(childTlIdx, {
+              curPx: b._worldPx, curPy: b._worldPy,
+              origPx: b._origPx, origPy: b._origPy,
+              angle: b._worldAngle
+            }, visited);
+          }
+        });
+      });
+    } else if (parentTransform) {
+      if (!tl._rigBaseGrid) tl._rigBaseGrid = cloneGrid(layer.grid);
+      layer.grid = renderMultiBoneGrid({ baseGrid: tl._rigBaseGrid, bones: [] }, parentTransform);
+    }
+  }
+
+  function applyBonePoseRecursive(tlIdx) {
+    let rootIdx = tlIdx;
+    const seen = new Set([rootIdx]);
+    while (true) {
+      const parentIdx = findParentBoneIndex(rootIdx);
+      if (parentIdx === -1 || seen.has(parentIdx)) break;
+      seen.add(parentIdx);
+      rootIdx = parentIdx;
+    }
+    updateRigHierarchy(rootIdx, null);
+  }
+
+  function solveTwoBoneIK(parentBone, childBone, grandWorldAngle, mouseX, mouseY) {
+    const restAngleParent = Math.atan2(childBone._origPx - parentBone._origPx, -(childBone._origPy - parentBone._origPy));
+    const upperLen = Math.max(1, Math.hypot(childBone._origPx - parentBone._origPx, childBone._origPy - parentBone._origPy));
+    const lowerLen = getBoneLeverLength();
+
+    const dx = mouseX - parentBone._worldPx;
+    const dy = mouseY - parentBone._worldPy;
+    const rawDist = Math.hypot(dx, dy);
+    const maxReach = upperLen + lowerLen - 0.1;
+    const minReach = Math.abs(upperLen - lowerLen) + 0.1;
+    const dist = Math.max(minReach, Math.min(maxReach, rawDist));
+
+    const cosA1 = Math.max(-1, Math.min(1, (upperLen * upperLen + dist * dist - lowerLen * lowerLen) / (2 * upperLen * dist)));
+    const cosA2 = Math.max(-1, Math.min(1, (upperLen * upperLen + lowerLen * lowerLen - dist * dist) / (2 * upperLen * lowerLen)));
+
+    const targetDir = Math.atan2(dx, -dy);
+    const cross = (childBone._worldPx - parentBone._worldPx) * dy - (childBone._worldPy - parentBone._worldPy) * dx;
+    const bendDir = Math.abs(childBone.angle) > 0.08 ? (childBone.angle > 0 ? 1 : -1) : (cross >= 0 ? -1 : 1);
+
+    const desiredWorldParent = targetDir - bendDir * Math.acos(cosA1);
+    parentBone.angle = (desiredWorldParent - restAngleParent) - grandWorldAngle;
+    childBone.angle = bendDir * (Math.PI - Math.acos(cosA2));
+  }
+
   function getBoneLeverLength() {
     return Math.max(5, Math.min(20, Math.round(Math.max(GRID_W, GRID_H) * 0.08)));
   }
@@ -1883,6 +2121,7 @@
     const offX = rig.shiftX || 0;
     const offY = rig.shiftY || 0;
 
+    // 1. Sem ossos locais: acompanha apenas a transformação externa (se ligada)
     if (!bones || bones.length === 0) {
       for (let ry = 0; ry < srcGrid.length; ry++) {
         for (let rx = 0; rx < srcGrid[ry].length; rx++) {
@@ -1893,171 +2132,117 @@
             if (sx >= 0 && sx < GRID_W && sy >= 0 && sy < GRID_H) outGrid[sy][sx] = col;
           } else {
             const dx = sx - externalTransform.origPx, dy = sy - externalTransform.origPy;
-            const tx = Math.round(externalTransform.curPx + dx * Math.cos(externalTransform.angle) - dy * Math.sin(externalTransform.angle));
-            const ty = Math.round(externalTransform.curPy + dx * Math.sin(externalTransform.angle) + dy * Math.cos(externalTransform.angle));
-            if (tx >= 0 && tx < GRID_W && ty >= 0 && ty < GRID_H) outGrid[ty][tx] = col;
+            const cos = Math.cos(externalTransform.angle), sin = Math.sin(externalTransform.angle);
+            for (let oy = -0.35; oy <= 0.35; oy += 0.35) {
+              for (let ox = -0.35; ox <= 0.35; ox += 0.35) {
+                const tx = Math.round(externalTransform.curPx + (dx + ox) * cos - (dy + oy) * sin);
+                const ty = Math.round(externalTransform.curPy + (dx + ox) * sin + (dy + oy) * cos);
+                if (tx >= 0 && tx < GRID_W && ty >= 0 && ty < GRID_H) outGrid[ty][tx] = col;
+              }
+            }
           }
         }
       }
       return outGrid;
     }
 
+    // 2. Prepara os segmentos dos ossos no ESPAÇO DE REPOUSO (onde nunca se cruzam!)
+    const maxR = rig.radius || 64;
+    const boneSegs = bones.map((b, idx) => {
+      const childB = bones.find(cb => cb.parentBoneIdx === idx);
+      return {
+        b,
+        ax: b._origPx, ay: b._origPy,
+        bx: childB ? childB._origPx : b._origPx,
+        by: childB ? childB._origPy : b._origPy,
+        hasSeg: !!childB,
+        cos: Math.cos(b._worldAngle),
+        sin: Math.sin(b._worldAngle)
+      };
+    });
+
+    // Função que deforma um ponto contínuo (px, py) usando pesos travados no espaço de repouso
+    const deformRestPoint = (px, py) => {
+      let totalW = 0;
+      let outX = 0;
+      let outY = 0;
+      let minDist = Infinity;
+
+      for (let i = 0; i < boneSegs.length; i++) {
+        const seg = boneSegs[i];
+        const b = seg.b;
+
+        let dist;
+        if (seg.hasSeg) {
+          const vx = seg.bx - seg.ax, vy = seg.by - seg.ay;
+          const lenSq = vx * vx + vy * vy || 1;
+          const t = Math.max(0, Math.min(1, ((px - seg.ax) * vx + (py - seg.ay) * vy) / lenSq));
+          dist = Math.hypot(px - (seg.ax + t * vx), py - (seg.ay + t * vy));
+        } else {
+          dist = Math.hypot(px - seg.ax, py - seg.ay);
+        }
+
+        if (dist < minDist) minDist = dist;
+
+        // Peso suave calculado na pose de repouso: ossos vizinhos se fundem nas dobras, mas ossos distantes não interferem!
+        const w = 1 / (Math.pow(dist, 3.2) + 0.15);
+        const dx = px - b._origPx;
+        const dy = py - b._origPy;
+        const tx = b._worldPx + dx * seg.cos - dy * seg.sin;
+        const ty = b._worldPy + dx * seg.sin + dy * seg.cos;
+
+        totalW += w;
+        outX += tx * w;
+        outY += ty * w;
+      }
+
+      let fx = totalW > 0 ? outX / totalW : px;
+      let fy = totalW > 0 ? outY / totalW : py;
+
+      // Respeita o slider Raio Skinning (se < 64, mantém pixels distantes ancorados no lugar)
+      if (maxR < 64) {
+        if (minDist >= maxR) return { x: px, y: py };
+        const skinFactor = Math.cos((minDist / maxR) * (Math.PI / 2));
+        fx = px + (fx - px) * skinFactor;
+        fy = py + (fy - py) * skinFactor;
+      }
+      return { x: fx, y: fy };
+    };
+
+    // 3. Deforma e preenche cada pixel desenhado usando interpolação bilinear dos 4 cantos (sem fendas e sem vazamentos!)
     for (let ry = 0; ry < srcGrid.length; ry++) {
       for (let rx = 0; rx < srcGrid[ry].length; rx++) {
         const col = srcGrid[ry][rx];
         if (!col) continue;
-        const sx = rx + offX, sy = ry + offY;
 
-        let bestIdx = 0, bestScore = Infinity;
-        bones.forEach((b, idx) => {
-          const childB = bones.find(cb => cb.parentBoneIdx === idx);
-          let dist;
-          if (childB) {
-            const vx = childB._origPx - b._origPx, vy = childB._origPy - b._origPy;
-            const lenSq = vx * vx + vy * vy || 1;
-            const t = Math.max(0, Math.min(1, ((sx - b._origPx) * vx + (sy - b._origPy) * vy) / lenSq));
-            dist = Math.hypot(sx - (b._origPx + t * vx), sy - (b._origPy + t * vy));
-          } else {
-            dist = Math.hypot(sx - b._origPx, sy - b._origPy);
-          }
-          if (dist < bestScore) { bestScore = dist; bestIdx = idx; }
-        });
+        const sx = rx + offX;
+        const sy = ry + offY;
 
-        const b = bones[bestIdx];
-        const dx = sx - b._origPx, dy = sy - b._origPy;
-        const maxR = rig.radius || 64;
+        // Calcula os 4 cantos deformados deste pixel (malha contínua)
+        const p00 = deformRestPoint(sx - 0.5, sy - 0.5);
+        const p10 = deformRestPoint(sx + 0.5, sy - 0.5);
+        const p01 = deformRestPoint(sx - 0.5, sy + 0.5);
+        const p11 = deformRestPoint(sx + 0.5, sy + 0.5);
 
-        // Aplica o peso do Raio Skinning (quando < 64px, suaviza a rotação conforme a distância da articulação)
-        let weight = 1;
-        if (maxR < 64) {
-          if (bestScore > maxR) weight = 0;
-          else weight = Math.cos((bestScore / maxR) * (Math.PI / 2));
-        }
+        // Preenche o quadrilátero deformado (3x3 sub-amostras internas -> 100% fechado, sem buracos e sem transbordar!)
+        for (let v = 0; v <= 1; v += 0.5) {
+          const topX = p00.x + (p10.x - p00.x) * v;
+          const topY = p00.y + (p10.y - p00.y) * v;
+          const botX = p01.x + (p11.x - p01.x) * v;
+          const botY = p01.y + (p11.y - p01.y) * v;
 
-        const effAngle = b._worldAngle * weight;
-        const effPx = b._origPx + (b._worldPx - b._origPx) * weight;
-        const effPy = b._origPy + (b._worldPy - b._origPy) * weight;
-        const cos = Math.cos(effAngle), sin = Math.sin(effAngle);
-
-        for (let oy = -0.25; oy <= 0.25; oy += 0.5) {
-          for (let ox = -0.25; ox <= 0.25; ox += 0.5) {
-            const tx = Math.round(effPx + (dx + ox) * cos - (dy + oy) * sin);
-            const ty = Math.round(effPy + (dx + ox) * sin + (dy + oy) * cos);
-            if (tx >= 0 && tx < GRID_W && ty >= 0 && ty < GRID_H) outGrid[ty][tx] = col;
+          for (let u = 0; u <= 1; u += 0.5) {
+            const gx = Math.round(topX + (botX - topX) * u);
+            const gy = Math.round(topY + (botY - topY) * u);
+            if (gx >= 0 && gx < GRID_W && gy >= 0 && gy < GRID_H) {
+              outGrid[gy][gx] = col;
+            }
           }
         }
       }
     }
+
     return outGrid;
-  }
-
-  function updateBoneRadiusLabel(val) {
-    const lbl = document.getElementById('boneRadiusLabel');
-    if (lbl) lbl.innerText = val >= 64 ? '100% (Tudo)' : val + 'px';
-    if (timelineBones[activeTimeline]) {
-      timelineBones[activeTimeline].radius = val;
-      applyBonePoseRecursive(activeTimeline);
-      drawCanvas();
-    }
-  }
-  
-    // --- SISTEMA DE ESQUELETO 2D MULTI-OSSO (PARTE 2: HIERARQUIA, IK & OVERLAY) ---
-  function updateRigHierarchy(tlIdx, parentTransform = null, visited = new Set()) {
-    if (visited.has(tlIdx)) return;
-    visited.add(tlIdx);
-
-    const tl = timelines[tlIdx];
-    if (!tl || !tl[currentFrame]) return;
-    const layer = tl[currentFrame][Math.min(currentLayer, tl[currentFrame].length - 1)];
-    const rig = timelineBones[tlIdx];
-
-    if (rig) {
-      if (!rig.baseGrid) rig.baseGrid = cloneGrid(layer.grid);
-      computeLocalChainTransforms(rig, parentTransform);
-      layer.grid = renderMultiBoneGrid(rig, parentTransform);
-
-      rig.bones.forEach((b) => {
-        (b.childrenTimelines || []).forEach(childTlIdx => {
-          if (childTlIdx !== tlIdx) {
-            updateRigHierarchy(childTlIdx, {
-              curPx: b._worldPx, curPy: b._worldPy,
-              origPx: b._origPx, origPy: b._origPy,
-              angle: b._worldAngle
-            }, visited);
-          }
-        });
-      });
-    } else if (parentTransform) {
-      if (!tl._rigBaseGrid) tl._rigBaseGrid = cloneGrid(layer.grid);
-      layer.grid = renderMultiBoneGrid({ baseGrid: tl._rigBaseGrid, bones: [] }, parentTransform);
-    }
-  }
-
-  function applyBonePoseRecursive(tlIdx) {
-    let rootIdx = tlIdx;
-    const seen = new Set([rootIdx]);
-    while (true) {
-      const parentIdx = timelineBones.findIndex((rig, idx) => rig && !seen.has(idx) && rig.bones.some(b => (b.childrenTimelines || []).includes(rootIdx)));
-      if (parentIdx === -1) break;
-      seen.add(parentIdx);
-      rootIdx = parentIdx;
-    }
-    updateRigHierarchy(rootIdx, null);
-  }
-
-  function findParentBoneIndex(childTlIdx) {
-    return timelineBones.findIndex((rig, idx) => rig && idx !== childTlIdx && rig.bones.some(b => (b.childrenTimelines || []).includes(childTlIdx)));
-  }
-
-  function solveTwoBoneIK(parentBone, childBone, grandWorldAngle, mouseX, mouseY) {
-    // Orientação natural original do segmento pai -> filho
-    const restAngleParent = Math.atan2(childBone._origPx - parentBone._origPx, -(childBone._origPy - parentBone._origPy));
-    const upperLen = Math.max(1, Math.hypot(childBone._origPx - parentBone._origPx, childBone._origPy - parentBone._origPy));
-    const lowerLen = getBoneLeverLength();
-
-    const dx = mouseX - parentBone._worldPx;
-    const dy = mouseY - parentBone._worldPy;
-    const rawDist = Math.hypot(dx, dy);
-    const maxReach = upperLen + lowerLen - 0.1;
-    const minReach = Math.abs(upperLen - lowerLen) + 0.1;
-    const dist = Math.max(minReach, Math.min(maxReach, rawDist));
-
-    const cosA1 = Math.max(-1, Math.min(1, (upperLen * upperLen + dist * dist - lowerLen * lowerLen) / (2 * upperLen * dist)));
-    const cosA2 = Math.max(-1, Math.min(1, (upperLen * upperLen + lowerLen * lowerLen - dist * dist) / (2 * upperLen * lowerLen)));
-
-    const targetDir = Math.atan2(dx, -dy);
-    // Determina a direção da dobra pelo lado em que o usuário puxou o mouse em relação ao eixo do braço
-    const cross = (childBone._worldPx - parentBone._worldPx) * dy - (childBone._worldPy - parentBone._worldPy) * dx;
-    const bendDir = Math.abs(childBone.angle) > 0.08 ? (childBone.angle > 0 ? 1 : -1) : (cross >= 0 ? -1 : 1);
-
-    const desiredWorldParent = targetDir - bendDir * Math.acos(cosA1);
-    parentBone.angle = (desiredWorldParent - restAngleParent) - grandWorldAngle;
-    childBone.angle = bendDir * (Math.PI - Math.acos(cosA2));
-  }
-
-  // --- SOLUCIONADOR DE CADEIA COMPLETA (FABRIK MULTI-LINHA & MESMA IMAGEM) ---
-  function findParentBoneLink(tlIdx, boneIdx) {
-    const rig = timelineBones[tlIdx];
-    if (!rig || !rig.bones[boneIdx]) return null;
-    const b = rig.bones[boneIdx];
-
-    // 1. Pai dentro da mesma Linha do Tempo
-    if (b.parentBoneIdx >= 0 && rig.bones[b.parentBoneIdx]) {
-      return { tlIdx, boneIdx: b.parentBoneIdx };
-    }
-
-    // 2. Pai em outra Linha do Tempo (ligado via 🔗 Ligar Osso)
-    if (boneIdx === 0) {
-      for (let pTl = 0; pTl < timelineBones.length; pTl++) {
-        const pRig = timelineBones[pTl];
-        if (!pRig || !pRig.bones || pTl === tlIdx) continue;
-        const pBoneIdx = pRig.bones.findIndex(pb => (pb.childrenTimelines || []).includes(tlIdx));
-        if (pBoneIdx !== -1) {
-          return { tlIdx: pTl, boneIdx: pBoneIdx };
-        }
-      }
-    }
-    return null;
   }
 
   function solveChainFABRIK(endTlIdx, endBoneIdx, targetX, targetY) {
@@ -2951,7 +3136,12 @@
 
     // Ferramenta 1 e 3: 🦴 Criar Osso (O) ou ✥ Mover / Puxar Abas (J - modo seguro sem criar ossos)
     if (currentTool === 'bone' || currentTool === 'movebone') {
-      const hitTol = Math.max(2.5, Math.max(GRID_W, GRID_H) * 0.035);
+      const rect = canvas.getBoundingClientRect();
+      const pW = canvas.width / GRID_W;
+      const pH = canvas.height / GRID_H;
+      const mousePxX = e.clientX - rect.left;
+      const mousePxY = e.clientY - rect.top;
+      const pxTol = 14; // 14 pixels na tela: preciso em qualquer zoom ou grade!
 
       // 1º PRIORIDADE MÁXIMA: Quadrado Vermelho (Alvo IK Final)
       for (let i = 0; i < timelineBones.length; i++) {
@@ -2959,7 +3149,9 @@
         if (!rig || !rig.bones || timelineVisible[i] === false) continue;
         for (let bIdx = rig.bones.length - 1; bIdx >= 0; bIdx--) {
           const b = rig.bones[bIdx];
-          if (b.isIkTarget && Math.hypot(b._worldPx - x, b._worldPy - y) <= hitTol * 1.3) {
+          const bx = (b._worldPx + 0.5) * pW;
+          const by = (b._worldPy + 0.5) * pH;
+          if (b.isIkTarget && Math.hypot(bx - mousePxX, by - mousePxY) <= pxTol) {
             switchTimeline(i);
             updateUI();
             boneDragState = { tlIdx: i, boneIdx: bIdx, mode: 'ikChainTarget' };
@@ -2968,28 +3160,15 @@
         }
       }
 
-      // 2º PRIORIDADE: Abas Verdes (Articulações / Pivôs)
+      // 2º PRIORIDADE: Bolinhas Azuis (Rotação / Puxar IK)
       for (let i = 0; i < timelineBones.length; i++) {
         const rig = timelineBones[i];
         if (!rig || !rig.bones || timelineVisible[i] === false) continue;
         for (let bIdx = rig.bones.length - 1; bIdx >= 0; bIdx--) {
           const b = rig.bones[bIdx];
-          if (Math.hypot(b._worldPx - x, b._worldPy - y) <= hitTol) {
-            switchTimeline(i);
-            updateUI();
-            boneDragState = { tlIdx: i, boneIdx: bIdx, mode: 'pivot' };
-            return;
-          }
-        }
-      }
-
-      // 3º PRIORIDADE: Bolinhas Azuis (Rotação individual / 2-Bone IK)
-      for (let i = 0; i < timelineBones.length; i++) {
-        const rig = timelineBones[i];
-        if (!rig || !rig.bones || timelineVisible[i] === false) continue;
-        for (let bIdx = rig.bones.length - 1; bIdx >= 0; bIdx--) {
-          const b = rig.bones[bIdx];
-          if (Math.hypot(b.tx - x, b.ty - y) <= hitTol) {
+          const txPx = (b.tx + 0.5) * pW;
+          const tyPx = (b.ty + 0.5) * pH;
+          if (Math.hypot(txPx - mousePxX, tyPx - mousePxY) <= pxTol) {
             switchTimeline(i);
             updateUI();
             boneDragState = {
@@ -3005,15 +3184,33 @@
           }
         }
       }
+
+      // 3º PRIORIDADE: Abas Verdes (Reposicionar articulação / pivô)
+      for (let i = 0; i < timelineBones.length; i++) {
+        const rig = timelineBones[i];
+        if (!rig || !rig.bones || timelineVisible[i] === false) continue;
+        for (let bIdx = rig.bones.length - 1; bIdx >= 0; bIdx--) {
+          const b = rig.bones[bIdx];
+          const bx = (b._worldPx + 0.5) * pW;
+          const by = (b._worldPy + 0.5) * pH;
+          if (Math.hypot(bx - mousePxX, by - mousePxY) <= pxTol) {
+            switchTimeline(i);
+            updateUI();
+            boneDragState = { tlIdx: i, boneIdx: bIdx, mode: 'pivot' };
+            return;
+          }
+        }
+      }
+
       // Se estiver no modo seguro "Mover Abas", NÃO cria novo osso ao clicar fora!
       if (currentTool === 'movebone') return;
 
-    const newIdx = addBoneToTimeline(activeTimeline, x, y);
-    boneDragState = { tlIdx: activeTimeline, boneIdx: newIdx, mode: 'pivot' };
-    renderLayers();
-    renderBoneSliders();
-    drawCanvas();
-    return;
+      const newIdx = addBoneToTimeline(activeTimeline, x, y);
+      boneDragState = { tlIdx: activeTimeline, boneIdx: newIdx, mode: 'pivot' };
+      renderLayers();
+      renderBoneSliders();
+      drawCanvas();
+      return;
     }
 
     // Ferramenta 2: 🔗 Ligar Osso (Liga qualquer aba verde de osso à imagem de outra Linha do Tempo)
@@ -3397,6 +3594,7 @@
           if (!boneDragState.hasMoved && Math.hypot(x - boneDragState.startX, y - boneDragState.startY) < 0.5) return;
           boneDragState.hasMoved = true;
           solveBoneIKDrag(boneDragState.tlIdx, boneDragState.boneIdx, x, y);
+          renderBoneSliders();
         }
         drawCanvas();
       }
