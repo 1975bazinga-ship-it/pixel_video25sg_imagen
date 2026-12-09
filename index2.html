@@ -5079,8 +5079,10 @@
     warpBox = null;
     clipboardData = null;
     timelineBones = [];
+    characterPartsLibrary = [];
     boneDragState = null;
     pendingRigParent = null;
+    renderPartsLibrary();
 
     frames = [createNewFrame(GRID_W, GRID_H)];
     timelines = [frames];
