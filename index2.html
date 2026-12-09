@@ -92,10 +92,14 @@
     <label style="font-size:12px;">Grade:</label>
     <select id="gridSizeSelect" onchange="handleGridPresetChange(this.value)">
       <option value="8x8">8x8</option>
-      <option value="16x16" selected>16x16</option>
+      <option value="16x16">16x16</option>
       <option value="32x32">32x32</option>
       <option value="48x48">48x48</option>
       <option value="64x64">64x64</option>
+      <option value="128x128" selected>128x128</option>
+      <option value="256x256">256x256</option>
+      <option value="512x512">512x512</option>
+      <option value="1024x1024">1024x1024</option>
       <option value="16x32">16x32</option>
       <option value="32x16">32x16</option>
       <option value="32x64">32x64</option>
@@ -103,9 +107,9 @@
       <option value="custom">✏️ Editar</option>
     </select>
     <div id="customGridBox" style="display:none; align-items:center; gap:4px;">
-      <input type="number" id="customGridW" value="16" min="4" max="128" style="width:45px;">
+      <input type="number" id="customGridW" value="128" min="4" max="1024" style="width:52px;">
       <span>×</span>
-      <input type="number" id="customGridH" value="16" min="4" max="128" style="width:45px;">
+      <input type="number" id="customGridH" value="128" min="4" max="1024" style="width:52px;">
       <button class="success" onclick="applyCustomResolution()">✓ Aplicar</button>
     </div>
 
@@ -220,6 +224,9 @@
           <label style="font-size:11px; font-weight:600; display:flex; align-items:center; gap:5px; cursor:pointer; color:var(--success);" title="Arraste a ponta da mão ou pé e todo o braço/perna dobra automaticamente (Cinemática Inversa IK)">
             <input type="checkbox" id="boneIkModeCheck" checked> 🧲 Puxar IK (Arrastar Mão/Pé)
           </label>
+          <label style="font-size:11px; font-weight:600; display:flex; align-items:center; gap:5px; cursor:pointer; color:var(--accent);" title="Marcado: cada parte ligada ao osso gira 100% sólida sem esticar nem entortar (ideal para partes do corpo). Desmarcado: dobra flexível.">
+            <input type="checkbox" id="boneRigidModeCheck" onchange="if(timelineBones[activeTimeline]){ applyBonePoseRecursive(activeTimeline); drawCanvas(); }"> 🧱 Peça Rígida (Sem Dobrar)
+          </label>
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <label for="boneRadiusSlider" style="font-size:11px; font-weight:600;">Raio Skinning:</label>
             <span id="boneRadiusLabel" style="font-size:11px; font-family:monospace; font-weight:bold;">100% (Tudo)</span>
@@ -227,8 +234,9 @@
           <input type="range" id="boneRadiusSlider" min="3" max="64" value="64" oninput="updateBoneRadiusLabel(parseInt(this.value, 10))" style="width:100%; cursor:pointer; accent-color:#a6e3a1;">
           <small id="rigStatusText" style="font-size:10px; opacity:0.85; line-height:1.3;"><b>Aba Verde:</b> Move articulação. <b>Ponta Azul:</b> Puxa a mão/pé e dobra todo o membro ligado!</small>
           <div style="display:flex; gap:4px; margin-top:2px;">
-            <button style="flex:1; font-size:11px; padding:3px;" onclick="clearActiveBone()">🗑️ Remover Osso</button>
-            <button class="success" style="flex:1; font-size:11px; padding:3px;" onclick="commitAllBones()">✅ Fixar Pose</button>
+            <button id="deleteSingleBoneBtn" style="flex:1; font-size:11px; padding:3px;" onclick="toggleDeleteSingleBoneMode()" title="Clique aqui e depois clique na aba verde do osso que deseja apagar individualmente">✂️ Apagar 1</button>
+            <button style="flex:1; font-size:11px; padding:3px;" onclick="clearActiveBone()" title="Apaga todos os ossos desta linha do tempo">🗑️ Limpar</button>
+            <button class="success" style="flex:1; font-size:11px; padding:3px;" onclick="commitAllBones()">✅ Fixar</button>
           </div>
         </div>
 
@@ -439,8 +447,8 @@
     </div>
   </div>
 <script>
-  let GRID_W = 16;
-  let GRID_H = 16;
+  let GRID_W = 128;
+  let GRID_H = 128;
   let zoomMultiplier = 1; // Começa em 1x
   let brushSize = 1;      // Espessura padrão 1px
 
@@ -492,15 +500,22 @@
   }
 
   function updateCanvasDimensions() {
-    const baseSize = 320 * zoomMultiplier;
-    const maxDim = Math.max(GRID_W, GRID_H);
-    const pSize = Math.max(1, Math.round(baseSize / maxDim));
-    canvas.width = GRID_W * pSize;
-    canvas.height = GRID_H * pSize;
+    const container = document.querySelector('.canvas-container');
+    // Calcula o espaço livre real da área central (descontando padding) para que 1024x1024 caiba 100% visível no zoom 1x!
+    const availW = container ? Math.max(320, container.clientWidth - 64) : 480;
+    const availH = container ? Math.max(320, container.clientHeight - 64) : 480;
+    const fitBase = Math.min(availW, availH, 520);
 
-    const pScale = Math.max(1, Math.floor(256 / maxDim));
-    preview.width = GRID_W * pScale;
-    preview.height = GRID_H * pScale;
+    const baseSize = fitBase * zoomMultiplier;
+    const maxDim = Math.max(GRID_W, GRID_H);
+    const scale = Math.max(0.25, baseSize / maxDim);
+
+    canvas.width = Math.round(GRID_W * scale);
+    canvas.height = Math.round(GRID_H * scale);
+
+    const pScale = Math.max(0.25, Math.min(4, 256 / maxDim));
+    preview.width = Math.round(GRID_W * pScale);
+    preview.height = Math.round(GRID_H * pScale);
     preview.style.width = preview.width + 'px';
     preview.style.height = preview.height + 'px';
   }
@@ -719,8 +734,8 @@
   }
 
   function applyCustomResolution() {
-    const w = Math.max(4, Math.min(256, parseInt(document.getElementById('customGridW').value) || 16));
-    const h = Math.max(4, Math.min(256, parseInt(document.getElementById('customGridH').value) || 16));
+    const w = Math.max(4, Math.min(1024, parseInt(document.getElementById('customGridW').value) || 128));
+    const h = Math.max(4, Math.min(1024, parseInt(document.getElementById('customGridH').value) || 128));
     changeResolution(w, h);
   }
 
@@ -952,8 +967,48 @@
   }
 
   // --- OBJETOS INDEPENDENTES & MULTI-SELEÇÃO (FERRAMENTA ORGANIZAR) ---
-  let moveSelectedGroups = []; // Lista de grupos de pixels selecionados: [ [{x, y, col}, ...], ... ]
+  let moveSelectedGroups = []; // Lista de grupos de pixels selecionados: [ [{x, y, col, layerIdx}, ...], ... ]
   let activeMoveDragGroup = null; // Conjunto de pixels sendo arrastados no momento
+  let activeMoveChainRoot = null; // Raiz da cadeia de ossos sendo arrastada no momento
+
+  function shiftRigChainAndBase(tlIdx, dx, dy, visited = new Set(), targetRootIdx = null) {
+    if (visited.has(tlIdx) || (dx === 0 && dy === 0)) return;
+    visited.add(tlIdx);
+
+    const rig = timelineBones[tlIdx];
+    const tl = timelines[tlIdx];
+
+    if (rig) {
+      if (targetRootIdx === null) {
+        rig.shiftX = (rig.shiftX || 0) + dx;
+        rig.shiftY = (rig.shiftY || 0) + dy;
+      }
+
+      (rig.bones || []).forEach((b, bIdx) => {
+        if (targetRootIdx !== null && getLocalChainInfo(rig, bIdx).rootIdx !== targetRootIdx) return;
+
+        b._origPx += dx;
+        b._origPy += dy;
+        b._worldPx += dx;
+        b._worldPy += dy;
+        b.px += dx;
+        b.py += dy;
+        if (b.tx !== undefined) b.tx += dx;
+        if (b.ty !== undefined) b.ty += dy;
+
+        (b.childrenTimelines || []).forEach(childTlIdx => {
+          if (childTlIdx !== tlIdx && !visited.has(childTlIdx)) {
+            shiftRigChainAndBase(childTlIdx, dx, dy, visited, null);
+          }
+        });
+      });
+
+      computeLocalChainTransforms(rig, null);
+    } else if (tl && tl._rigBaseGrid) {
+      tl._rigShiftX = (tl._rigShiftX || 0) + dx;
+      tl._rigShiftY = (tl._rigShiftY || 0) + dy;
+    }
+  }
 
   function findConnectedObjectAt(grid, startX, startY) {
     if (startX < 0 || startX >= GRID_W || startY < 0 || startY >= GRID_H || !grid[startY][startX]) return null;
@@ -992,54 +1047,19 @@
   function liftMoveDragGroup(grid) {
     if (isLiftedMoveDrag || !activeMoveDragGroup || activeMoveDragGroup.length === 0) return;
     activeMoveDragGroup.forEach(p => {
-      if (grid[p.y] && grid[p.y][p.x] === p.col) grid[p.y][p.x] = null;
+      const targetGrid = p.layerIdx !== undefined ? frames[currentFrame][p.layerIdx]?.grid : grid;
+      if (targetGrid && targetGrid[p.y] && targetGrid[p.y][p.x] === p.col) {
+        targetGrid[p.y][p.x] = null;
+      }
     });
     isLiftedMoveDrag = true;
-  }
-
-  function shiftRigChainAndBase(tlIdx, dx, dy, visited = new Set()) {
-    if (visited.has(tlIdx) || (dx === 0 && dy === 0)) return;
-    visited.add(tlIdx);
-
-    const rig = timelineBones[tlIdx];
-    const tl = timelines[tlIdx];
-
-    if (rig) {
-      // Acumula o deslocamento sem jamais apagar ou recortar o baseGrid original!
-      rig.shiftX = (rig.shiftX || 0) + dx;
-      rig.shiftY = (rig.shiftY || 0) + dy;
-
-      (rig.bones || []).forEach(b => {
-        b._origPx += dx;
-        b._origPy += dy;
-        b._worldPx += dx;
-        b._worldPy += dy;
-        b.px += dx;
-        b.py += dy;
-        if (b.tx !== undefined) b.tx += dx;
-        if (b.ty !== undefined) b.ty += dy;
-
-        (b.childrenTimelines || []).forEach(childTlIdx => {
-          if (childTlIdx !== tlIdx && !visited.has(childTlIdx)) {
-            shiftRigChainAndBase(childTlIdx, dx, dy, visited);
-          }
-        });
-      });
-
-      updateRigHierarchy(tlIdx, null);
-    } else if (tl && tl._rigBaseGrid) {
-      tl._rigShiftX = (tl._rigShiftX || 0) + dx;
-      tl._rigShiftY = (tl._rigShiftY || 0) + dy;
-    }
   }
 
   function shiftObjectPixelsList(grid, pixelList, dx, dy) {
     if (!pixelList || pixelList.length === 0 || (dx === 0 && dy === 0)) return;
 
-    // 1. Levanta o objeto arrastado da grade para não apagar os demais
     liftMoveDragGroup(grid);
 
-    // 2. Garante que pelo menos 1 pixel do objeto permaneça visível na tela (sem nunca perder o objeto fora da tela)
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     pixelList.forEach(p => {
       if (p.x < minX) minX = p.x;
@@ -1052,14 +1072,16 @@
     const clampedDy = Math.max(-maxY, Math.min(GRID_H - 1 - minY, dy));
     if (clampedDx === 0 && clampedDy === 0) return;
 
-    // 3. Move todos os pixels em memória (mesmo os que passaram temporariamente da borda!)
     pixelList.forEach(p => {
       p.x += clampedDx;
       p.y += clampedDy;
     });
 
-    // 4. Desloca a cadeia de ossos e o offset do baseGrid sem recortar nenhum pixel
-    shiftRigChainAndBase(activeTimeline, clampedDx, clampedDy);
+    const activeRig = timelineBones[activeTimeline];
+    const isUnriggedLayer = activeRig && activeRig.unriggedLayers && activeRig.unriggedLayers[currentLayer];
+    if (!isUnriggedLayer && activeMoveChainRoot !== null) {
+      shiftRigChainAndBase(activeTimeline, clampedDx, clampedDy, new Set(), activeMoveChainRoot);
+    }
   }
 
   function commitActiveMoveDrag() {
@@ -1067,13 +1089,34 @@
       isLiftedMoveDrag = false;
       return;
     }
-    const grid = frames[currentFrame][currentLayer].grid;
+    const touchedLayers = new Set();
     activeMoveDragGroup.forEach(p => {
-      if (p.x >= 0 && p.x < GRID_W && p.y >= 0 && p.y < GRID_H) {
-        grid[p.y][p.x] = p.col;
+      const lIdx = p.layerIdx !== undefined ? p.layerIdx : currentLayer;
+      const targetGrid = frames[currentFrame][lIdx]?.grid;
+      if (targetGrid && p.x >= 0 && p.x < GRID_W && p.y >= 0 && p.y < GRID_H) {
+        targetGrid[p.y][p.x] = p.col;
+        touchedLayers.add(lIdx);
       }
     });
     isLiftedMoveDrag = false;
+
+    const rig = timelineBones[activeTimeline];
+    if (rig && rig.bones) {
+      touchedLayers.forEach(lIdx => {
+        const chainRoot = rig.layerChainMap?.[lIdx];
+        const chainAtRest = chainRoot === undefined
+          ? rig.bones.every(b => Math.abs(b.angle || 0) < 0.001)
+          : rig.bones.every((b, idx) => getLocalChainInfo(rig, idx).rootIdx !== chainRoot || Math.abs(b.angle || 0) < 0.001);
+
+        if (chainAtRest) {
+          if (!rig.layerBases) rig.layerBases = [];
+          rig.layerBases[lIdx] = cloneGrid(frames[currentFrame][lIdx].grid);
+        }
+      });
+      if (rig.layerBases && rig.layerBases[currentLayer]) {
+        rig.baseGrid = cloneGrid(rig.layerBases[currentLayer]);
+      }
+    }
   }
 
   function magicWandSelect(grid, startX, startY) {
@@ -1233,8 +1276,8 @@
       drawBonesOverlay(ctx, pW, pH);
     }
 
-    // 5. Grade e eixos de espelhamento
-    if (showGridLines) {
+    // 5. Grade (oculta automaticamente se o pixel na tela for menor que 4px para não cobrir telas 512/1024) e eixos de espelhamento
+    if (showGridLines && pW >= 4 && pH >= 4) {
       ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--grid-line');
       ctx.lineWidth = 1;
       for (let x = 0; x <= GRID_W; x++) {
@@ -1819,13 +1862,28 @@
     if (!selection) return;
     if (selection.pixels) {
       const grid = frames[currentFrame][currentLayer].grid;
+      const rig = timelineBones[activeTimeline];
+      const offX = rig?.shiftX || 0;
+      const offY = rig?.shiftY || 0;
+
       for (let sy = 0; sy < selection.h; sy++) {
         for (let sx = 0; sx < selection.w; sx++) {
           const gx = selection.x + sx, gy = selection.y + sy;
-          if (gx >= 0 && gx < GRID_W && gy >= 0 && gy < GRID_H && selection.pixels[sy][sx]) {
-            grid[gy][gx] = selection.pixels[sy][sx];
+          const col = selection.pixels[sy][sx];
+          if (gx >= 0 && gx < GRID_W && gy >= 0 && gy < GRID_H && col) {
+            grid[gy][gx] = col;
+            // Sincroniza imediatamente na base do esqueleto ativo (se existir)
+            if (rig && rig.layerBases && rig.layerBases[currentLayer]) {
+              const rx = gx - offX, ry = gy - offY;
+              if (ry >= 0 && ry < GRID_H && rx >= 0 && rx < GRID_W) {
+                rig.layerBases[currentLayer][ry][rx] = col;
+              }
+            }
           }
         }
+      }
+      if (rig && rig.layerBases && rig.layerBases[currentLayer]) {
+        rig.baseGrid = cloneGrid(rig.layerBases[currentLayer]);
       }
     }
     selection = null;
@@ -1842,20 +1900,35 @@
       clipboardData = { kind: 'warp', data: JSON.parse(JSON.stringify(warpBox)) };
     } else if (selection) {
       if (!selection.pixels) {
-        const grid = frames[currentFrame][currentLayer].grid;
         const copiedPixels = Array(selection.h).fill().map(() => Array(selection.w).fill(null));
-        for (let sy = 0; sy < selection.h; sy++) {
-          for (let sx = 0; sx < selection.w; sx++) {
-            const gx = selection.x + sx, gy = selection.y + sy;
-            if (gx >= 0 && gx < GRID_W && gy >= 0 && gy < GRID_H) {
-              copiedPixels[sy][sx] = grid[gy][gx];
+        // Copia de baixo para cima todas as camadas visíveis do frame atual dentro da seleção
+        frames[currentFrame].forEach(layer => {
+          if (!layer.visible) return;
+          for (let sy = 0; sy < selection.h; sy++) {
+            for (let sx = 0; sx < selection.w; sx++) {
+              const gx = selection.x + sx, gy = selection.y + sy;
+              if (gx >= 0 && gx < GRID_W && gy >= 0 && gy < GRID_H && layer.grid[gy][gx]) {
+                copiedPixels[sy][sx] = layer.grid[gy][gx];
+              }
             }
           }
-        }
+        });
         clipboardData = { kind: 'selection', data: { x: selection.x, y: selection.y, w: selection.w, h: selection.h, pixels: copiedPixels } };
       } else {
         clipboardData = { kind: 'selection', data: JSON.parse(JSON.stringify(selection)) };
       }
+    } else if (currentTool === 'move' && moveSelectedGroups.length > 0) {
+      // Se estiver na ferramenta Organizar com objetos selecionados, também permite copiar!
+      const flat = moveSelectedGroups.flat();
+      const minX = Math.min(...flat.map(p => p.x));
+      const maxX = Math.max(...flat.map(p => p.x));
+      const minY = Math.min(...flat.map(p => p.y));
+      const maxY = Math.max(...flat.map(p => p.y));
+      const w = maxX - minX + 1;
+      const h = maxY - minY + 1;
+      const copiedPixels = Array(h).fill().map(() => Array(w).fill(null));
+      flat.forEach(p => { copiedPixels[p.y - minY][p.x - minX] = p.col; });
+      clipboardData = { kind: 'selection', data: { x: minX, y: minY, w, h, pixels: copiedPixels } };
     } else {
       return;
     }
@@ -2076,19 +2149,63 @@
     return null;
   }
 
+  function captureRigLayerBases(tlIdx, rig) {
+    const frameLayers = timelines[tlIdx]?.[currentFrame];
+    if (!frameLayers) return;
+    rig.layerBases = frameLayers.map(l => cloneGrid(l.grid));
+    rig.baseGrid = cloneGrid(frameLayers[Math.min(currentLayer, frameLayers.length - 1)].grid);
+  }
+
   function updateRigHierarchy(tlIdx, parentTransform = null, visited = new Set()) {
     if (visited.has(tlIdx)) return;
     visited.add(tlIdx);
 
     const tl = timelines[tlIdx];
     if (!tl || !tl[currentFrame]) return;
-    const layer = tl[currentFrame][Math.min(currentLayer, tl[currentFrame].length - 1)];
+    const frameLayers = tl[currentFrame];
     const rig = timelineBones[tlIdx];
 
     if (rig) {
-      if (!rig.baseGrid) rig.baseGrid = cloneGrid(layer.grid);
+      if (!rig.layerBases) rig.layerBases = [];
+      frameLayers.forEach((lyr, lIdx) => {
+        if (!rig.layerBases[lIdx]) {
+          rig.layerBases[lIdx] = cloneGrid(lyr.grid);
+        } else {
+          // Se base estava vazia mas a camada ganhou desenho novo, captura automaticamente!
+          const baseEmpty = !rig.layerBases[lIdx].some(r => r.some(c => c !== null));
+          const lyrHasData = lyr.grid.some(r => r.some(c => c !== null));
+          if (baseEmpty && lyrHasData) {
+            rig.layerBases[lIdx] = cloneGrid(lyr.grid);
+          }
+        }
+      });
+
       computeLocalChainTransforms(rig, parentTransform);
-      layer.grid = renderMultiBoneGrid(rig, parentTransform);
+
+      frameLayers.forEach((lyr, lIdx) => {
+        if (!lyr.visible) return;
+        if (rig.unriggedLayers && rig.unriggedLayers[lIdx]) return;
+
+        const baseForLayer = rig.layerBases[lIdx];
+        if (!baseForLayer || !baseForLayer.some(r => r.some(c => c !== null))) return;
+
+        const assignedRoot = rig.layerChainMap?.[lIdx];
+        if (assignedRoot !== undefined) {
+          // Filtra apenas os ossos da cadeia dona desta camada (remapeando índices locais)
+          const origIndices = [];
+          rig.bones.forEach((b, idx) => {
+            if (getLocalChainInfo(rig, idx).rootIdx === assignedRoot) origIndices.push(idx);
+          });
+          const subBones = origIndices.map(origIdx => {
+            const b = rig.bones[origIdx];
+            const mappedParent = b.parentBoneIdx >= 0 ? origIndices.indexOf(b.parentBoneIdx) : -1;
+            return { ...b, parentBoneIdx: mappedParent };
+          });
+          lyr.grid = renderMultiBoneGrid({ ...rig, bones: subBones, baseGrid: baseForLayer }, parentTransform);
+        } else {
+          lyr.grid = renderMultiBoneGrid({ ...rig, baseGrid: baseForLayer }, parentTransform);
+        }
+      });
 
       rig.bones.forEach((b) => {
         (b.childrenTimelines || []).forEach(childTlIdx => {
@@ -2102,8 +2219,13 @@
         });
       });
     } else if (parentTransform) {
-      if (!tl._rigBaseGrid) tl._rigBaseGrid = cloneGrid(layer.grid);
-      layer.grid = renderMultiBoneGrid({ baseGrid: tl._rigBaseGrid, bones: [] }, parentTransform);
+      if (!tl._rigLayerBases || tl._rigLayerBases.length !== frameLayers.length) {
+        tl._rigLayerBases = frameLayers.map(l => cloneGrid(l.grid));
+      }
+      frameLayers.forEach((lyr, lIdx) => {
+        if (!lyr.visible) return;
+        lyr.grid = renderMultiBoneGrid({ baseGrid: tl._rigLayerBases[lIdx], bones: [] }, parentTransform);
+      });
     }
   }
 
@@ -2147,19 +2269,130 @@
     return Math.max(5, Math.min(20, Math.round(Math.max(GRID_W, GRID_H) * 0.08)));
   }
 
-  function addBoneToTimeline(tlIdx, px, py) {
+  let isDeleteSingleBoneMode = false;
+
+  function toggleDeleteSingleBoneMode() {
+    isDeleteSingleBoneMode = !isDeleteSingleBoneMode;
+    const btn = document.getElementById('deleteSingleBoneBtn');
+    if (btn) btn.classList.toggle('danger', isDeleteSingleBoneMode);
+    const st = document.getElementById('rigStatusText');
+    if (st) {
+      st.innerHTML = isDeleteSingleBoneMode
+        ? '✂️ <b>Modo Apagar 1 Osso:</b> Clique sobre a <b>aba verde</b> que deseja excluir.'
+        : '<b>Ctrl + Clique:</b> Inicia nova cadeia de ossos separada na mesma imagem.';
+    }
+  }
+
+  function deleteSingleBone(tlIdx, boneIdx) {
+    const rig = timelineBones[tlIdx];
+    if (!rig || !rig.bones || !rig.bones[boneIdx]) return;
+
+    const removedParentIdx = rig.bones[boneIdx].parentBoneIdx;
+    rig.bones.splice(boneIdx, 1);
+
+    // Reajusta os índices parentBoneIdx dos ossos restantes após a remoção
+    rig.bones.forEach((b) => {
+      if (b.parentBoneIdx === boneIdx) {
+        // Se o pai imediato foi apagado, herda o avô (ou vira raiz -1)
+        b.parentBoneIdx = removedParentIdx > boneIdx ? removedParentIdx - 1 : removedParentIdx;
+      } else if (b.parentBoneIdx > boneIdx) {
+        b.parentBoneIdx -= 1;
+      }
+    });
+
+    if (rig.bones.length === 0) {
+      if (rig.baseGrid) timelines[tlIdx][currentFrame][currentLayer].grid = cloneGrid(rig.baseGrid);
+      timelineBones[tlIdx] = null;
+    } else {
+      applyBonePoseRecursive(tlIdx);
+    }
+
+    isDeleteSingleBoneMode = false;
+    const btn = document.getElementById('deleteSingleBoneBtn');
+    if (btn) btn.classList.remove('danger');
+
+    updateUI();
+    saveState();
+  }
+
+    const SKELETON_PALETTE = ['#a6e3a1', '#89b4fa', '#fab387', '#cba6f7', '#f9e2af', '#94e2d5'];
+
+  // Descobre a raiz da cadeia de um osso dentro da mesma linha do tempo e atribui uma cor exclusiva por cadeia
+  function getLocalChainInfo(rig, boneIdx) {
+    if (!rig || !rig.bones || !rig.bones[boneIdx]) return { rootIdx: 0, chainNumber: 1, color: SKELETON_PALETTE[0], depth: 0 };
+    let curr = boneIdx;
+    let depth = 0;
+    const seen = new Set([curr]);
+    while (rig.bones[curr].parentBoneIdx >= 0 && rig.bones[rig.bones[curr].parentBoneIdx]) {
+      const pIdx = rig.bones[curr].parentBoneIdx;
+      if (seen.has(pIdx)) break;
+      seen.add(pIdx);
+      curr = pIdx;
+      depth++;
+    }
+    const roots = rig.bones.map((b, i) => (b.parentBoneIdx < 0 ? i : -1)).filter(i => i !== -1);
+    const chainIndex = Math.max(0, roots.indexOf(curr));
+    return {
+      rootIdx: curr,
+      chainNumber: chainIndex + 1,
+      color: SKELETON_PALETTE[chainIndex % SKELETON_PALETTE.length],
+      depth
+    };
+  }
+  
+  function addBoneToTimeline(tlIdx, px, py, startNewChain = false) {
     const tl = timelines[tlIdx];
     if (!tl || !tl[currentFrame]) return;
-    const layer = tl[currentFrame][Math.min(currentLayer, tl[currentFrame].length - 1)];
     const radius = parseInt(document.getElementById('boneRadiusSlider')?.value) || 64;
     const len = getBoneLeverLength();
 
     if (!timelineBones[tlIdx] || !Array.isArray(timelineBones[tlIdx].bones)) {
-      timelineBones[tlIdx] = { baseGrid: cloneGrid(layer.grid), radius, bones: [] };
+      timelineBones[tlIdx] = { baseGrid: null, layerBases: null, radius, bones: [] };
+      captureRigLayerBases(tlIdx, timelineBones[tlIdx]);
+    } else {
+      const isAtRest = timelineBones[tlIdx].bones.every(b => Math.abs(b.angle || 0) < 0.001);
+      if (isAtRest) {
+        captureRigLayerBases(tlIdx, timelineBones[tlIdx]);
+        timelineBones[tlIdx].shiftX = 0;
+        timelineBones[tlIdx].shiftY = 0;
+      } else if (startNewChain) {
+        const frameLayers = tl[currentFrame];
+        if (!timelineBones[tlIdx].layerBases) captureRigLayerBases(tlIdx, timelineBones[tlIdx]);
+        while (timelineBones[tlIdx].layerBases.length < frameLayers.length) {
+          const newIdx = timelineBones[tlIdx].layerBases.length;
+          timelineBones[tlIdx].layerBases.push(cloneGrid(frameLayers[newIdx].grid));
+        }
+        // Mescla na camada ativa qualquer desenho/cópia nova que não estava no baseGrid anterior!
+        const offX = timelineBones[tlIdx].shiftX || 0;
+        const offY = timelineBones[tlIdx].shiftY || 0;
+        const curGrid = frameLayers[currentLayer].grid;
+        const targetBase = timelineBones[tlIdx].layerBases[currentLayer];
+        for (let y = 0; y < GRID_H; y++) {
+          for (let x = 0; x < GRID_W; x++) {
+            const col = curGrid[y][x];
+            const rx = x - offX, ry = y - offY;
+            if (col && ry >= 0 && ry < GRID_H && rx >= 0 && rx < GRID_W && !targetBase[ry][rx]) {
+              targetBase[ry][rx] = col;
+            }
+          }
+        }
+        timelineBones[tlIdx].baseGrid = cloneGrid(targetBase);
+      }
     }
 
     const rig = timelineBones[tlIdx];
+    if (!rig.layerChainMap) rig.layerChainMap = {};
+    if (!rig.unriggedLayers) rig.unriggedLayers = {};
+
+    // Se for o primeiro osso criado nesta linha, marca inicialmente todas as camadas como livres até receberem um osso
+    if (rig.bones.length === 0) {
+      tl[currentFrame].forEach((_, lIdx) => { rig.unriggedLayers[lIdx] = true; });
+    }
+
     const prevBoneIdx = rig.bones.length - 1;
+    const parentIdx = (!startNewChain && prevBoneIdx >= 0) ? prevBoneIdx : -1;
+    const newBoneIdx = rig.bones.length;
+
     rig.bones.push({
       px, py,
       _origPx: px, _origPy: py,
@@ -2167,10 +2400,40 @@
       _worldAngle: 0,
       tx: px, ty: Math.max(0, py - len),
       angle: 0,
-      parentBoneIdx: prevBoneIdx >= 0 ? prevBoneIdx : -1,
+      parentBoneIdx: parentIdx,
       childrenTimelines: []
     });
-    return rig.bones.length - 1;
+
+    const chainRootIdx = getLocalChainInfo(rig, newBoneIdx).rootIdx;
+    const frameLayers = tl[currentFrame];
+
+    // Vincula a camada clicada (com tolerância de 3px) à raiz desta cadeia (chainRootIdx)
+    if (frameLayers) {
+      let matchedLayerIdx = -1;
+      for (let rad = 0; rad <= 3 && matchedLayerIdx === -1; rad++) {
+        for (let lIdx = frameLayers.length - 1; lIdx >= 0 && matchedLayerIdx === -1; lIdx--) {
+          if (!frameLayers[lIdx].visible) continue;
+          for (let dy = -rad; dy <= rad && matchedLayerIdx === -1; dy++) {
+            for (let dx = -rad; dx <= rad; dx++) {
+              if (frameLayers[lIdx].grid[py + dy]?.[px + dx]) {
+                matchedLayerIdx = lIdx;
+                break;
+              }
+            }
+          }
+        }
+      }
+      if (matchedLayerIdx !== -1) {
+        delete rig.unriggedLayers[matchedLayerIdx];
+        if (!rig.layerBases) rig.layerBases = [];
+        if (!rig.layerBases[matchedLayerIdx]) {
+          rig.layerBases[matchedLayerIdx] = cloneGrid(frameLayers[matchedLayerIdx].grid);
+        }
+        rig.layerChainMap[matchedLayerIdx] = chainRootIdx;
+      }
+    }
+
+    return newBoneIdx;
   }
 
   function computeLocalChainTransforms(rig, externalParentTransform = null) {
@@ -2231,8 +2494,8 @@
       return outGrid;
     }
 
-    // 2. Prepara os segmentos dos ossos no ESPAÇO DE REPOUSO (onde nunca se cruzam!)
     const maxR = rig.radius || 64;
+    const isRigidPiece = document.getElementById('boneRigidModeCheck')?.checked || false;
     const boneSegs = bones.map((b, idx) => {
       const childB = bones.find(cb => cb.parentBoneIdx === idx);
       return {
@@ -2246,47 +2509,119 @@
       };
     });
 
-    // Função que deforma um ponto contínuo (px, py) usando pesos travados no espaço de repouso
+    const getDistToSeg = (px, py, seg) => {
+      if (seg.hasSeg) {
+        const vx = seg.bx - seg.ax, vy = seg.by - seg.ay;
+        const lenSq = vx * vx + vy * vy || 1;
+        const t = Math.max(0, Math.min(1, ((px - seg.ax) * vx + (py - seg.ay) * vy) / lenSq));
+        return Math.hypot(px - (seg.ax + t * vx), py - (seg.ay + t * vy));
+      }
+      return Math.hypot(px - seg.ax, py - seg.ay);
+    };
+
+    // MODO PEÇA RÍGIDA (SEM DOBRAR):
+    // Agrupa cada bloco/ilha conectada de pixels e gira o bloco inteiro preso ao osso mais próximo (100% sólido, zero rachaduras!)
+    if (isRigidPiece) {
+      const visited = Array(srcGrid.length).fill().map(() => Array(GRID_W).fill(false));
+      for (let ry = 0; ry < srcGrid.length; ry++) {
+        for (let rx = 0; rx < srcGrid[ry].length; rx++) {
+          if (!srcGrid[ry][rx] || visited[ry][rx]) continue;
+
+          // Coleta toda a peça conectada
+          const island = [];
+          const stack = [{ rx, ry }];
+          visited[ry][rx] = true;
+          let sumX = 0, sumY = 0;
+
+          while (stack.length > 0) {
+            const cur = stack.pop();
+            const sx = cur.rx + offX, sy = cur.ry + offY;
+            island.push({ sx, sy, col: srcGrid[cur.ry][cur.rx] });
+            sumX += sx;
+            sumY += sy;
+
+            for (let dy = -1; dy <= 1; dy++) {
+              for (let dx = -1; dx <= 1; dx++) {
+                const nx = cur.rx + dx, ny = cur.ry + dy;
+                if (ny >= 0 && ny < srcGrid.length && nx >= 0 && nx < srcGrid[ny].length && !visited[ny][nx] && srcGrid[ny][nx]) {
+                  visited[ny][nx] = true;
+                  stack.push({ rx: nx, ry: ny });
+                }
+              }
+            }
+          }
+
+          // Escolhe o osso mais próximo do centroide da peça inteira -> a peça inteira obedece ao mesmo osso sem nunca partir!
+          const cx = sumX / island.length;
+          const cy = sumY / island.length;
+          let bestIdx = 0, bestD = Infinity;
+          boneSegs.forEach((seg, idx) => {
+            const d = getDistToSeg(cx, cy, seg);
+            if (d < bestD) { bestD = d; bestIdx = idx; }
+          });
+
+          if (maxR < 64 && bestD >= maxR) {
+            island.forEach(p => {
+              const gx = Math.round(p.sx), gy = Math.round(p.sy);
+              if (gx >= 0 && gx < GRID_W && gy >= 0 && gy < GRID_H) outGrid[gy][gx] = p.col;
+            });
+            continue;
+          }
+
+          const seg = boneSegs[bestIdx];
+          const b = seg.b;
+          island.forEach(p => {
+            const dx = p.sx - b._origPx;
+            const dy = p.sy - b._origPy;
+            for (let oy = -0.35; oy <= 0.35; oy += 0.35) {
+              for (let ox = -0.35; ox <= 0.35; ox += 0.35) {
+                const gx = Math.round(b._worldPx + (dx + ox) * seg.cos - (dy + oy) * seg.sin);
+                const gy = Math.round(b._worldPy + (dx + ox) * seg.sin + (dy + oy) * seg.cos);
+                if (gx >= 0 && gx < GRID_W && gy >= 0 && gy < GRID_H) outGrid[gy][gx] = p.col;
+              }
+            }
+          });
+        }
+      }
+      return outGrid;
+    }
+
+    // MODO FLEXÍVEL (CURVA ELÁSTICA CONTÍNUA):
     const deformRestPoint = (px, py) => {
-      let totalW = 0;
-      let outX = 0;
-      let outY = 0;
       let minDist = Infinity;
+      let nearestIdx = 0;
+      const dists = new Array(boneSegs.length);
 
       for (let i = 0; i < boneSegs.length; i++) {
+        const dist = getDistToSeg(px, py, boneSegs[i]);
+        dists[i] = dist;
+        if (dist < minDist) { minDist = dist; nearestIdx = i; }
+      }
+
+      if (maxR < 64 && minDist >= maxR) return { x: px, y: py };
+
+      const nearestRoot = getLocalChainInfo(rig, nearestIdx).rootIdx;
+      let totalW = 0, outX = 0, outY = 0;
+
+      for (let i = 0; i < boneSegs.length; i++) {
+        if (getLocalChainInfo(rig, i).rootIdx !== nearestRoot) continue;
         const seg = boneSegs[i];
         const b = seg.b;
+        const deltaD = dists[i] - minDist;
+        if (deltaD > 18) continue;
 
-        let dist;
-        if (seg.hasSeg) {
-          const vx = seg.bx - seg.ax, vy = seg.by - seg.ay;
-          const lenSq = vx * vx + vy * vy || 1;
-          const t = Math.max(0, Math.min(1, ((px - seg.ax) * vx + (py - seg.ay) * vy) / lenSq));
-          dist = Math.hypot(px - (seg.ax + t * vx), py - (seg.ay + t * vy));
-        } else {
-          dist = Math.hypot(px - seg.ax, py - seg.ay);
-        }
-
-        if (dist < minDist) minDist = dist;
-
-        // Peso suave calculado na pose de repouso: ossos vizinhos se fundem nas dobras, mas ossos distantes não interferem!
-        const w = 1 / (Math.pow(dist, 3.2) + 0.15);
+        const w = Math.exp(-deltaD * 0.65);
         const dx = px - b._origPx;
         const dy = py - b._origPy;
-        const tx = b._worldPx + dx * seg.cos - dy * seg.sin;
-        const ty = b._worldPy + dx * seg.sin + dy * seg.cos;
-
         totalW += w;
-        outX += tx * w;
-        outY += ty * w;
+        outX += (b._worldPx + dx * seg.cos - dy * seg.sin) * w;
+        outY += (b._worldPy + dx * seg.sin + dy * seg.cos) * w;
       }
 
       let fx = totalW > 0 ? outX / totalW : px;
       let fy = totalW > 0 ? outY / totalW : py;
 
-      // Respeita o slider Raio Skinning (se < 64, mantém pixels distantes ancorados no lugar)
       if (maxR < 64) {
-        if (minDist >= maxR) return { x: px, y: py };
         const skinFactor = Math.cos((minDist / maxR) * (Math.PI / 2));
         fx = px + (fx - px) * skinFactor;
         fy = py + (fy - py) * skinFactor;
@@ -2294,34 +2629,29 @@
       return { x: fx, y: fy };
     };
 
-    // 3. Deforma e preenche cada pixel desenhado usando interpolação bilinear dos 4 cantos (sem fendas e sem vazamentos!)
     for (let ry = 0; ry < srcGrid.length; ry++) {
-      for (let rx = 0; rx < srcGrid[ry].length; rx++) {
-        const col = srcGrid[ry][rx];
+      const row = srcGrid[ry];
+      for (let rx = 0; rx < row.length; rx++) {
+        const col = row[rx];
         if (!col) continue;
 
-        const sx = rx + offX;
-        const sy = ry + offY;
+        const sx = rx + offX, sy = ry + offY;
+        const pt = deformRestPoint(sx, sy);
+        const gx = Math.round(pt.x);
+        const gy = Math.round(pt.y);
 
-        // Calcula os 4 cantos deformados deste pixel (malha contínua)
-        const p00 = deformRestPoint(sx - 0.5, sy - 0.5);
-        const p10 = deformRestPoint(sx + 0.5, sy - 0.5);
-        const p01 = deformRestPoint(sx - 0.5, sy + 0.5);
-        const p11 = deformRestPoint(sx + 0.5, sy + 0.5);
-
-        // Preenche o quadrilátero deformado (3x3 sub-amostras internas -> 100% fechado, sem buracos e sem transbordar!)
-        for (let v = 0; v <= 1; v += 0.5) {
-          const topX = p00.x + (p10.x - p00.x) * v;
-          const topY = p00.y + (p10.y - p00.y) * v;
-          const botX = p01.x + (p11.x - p01.x) * v;
-          const botY = p01.y + (p11.y - p01.y) * v;
-
-          for (let u = 0; u <= 1; u += 0.5) {
-            const gx = Math.round(topX + (botX - topX) * u);
-            const gy = Math.round(topY + (botY - topY) * u);
-            if (gx >= 0 && gx < GRID_W && gy >= 0 && gy < GRID_H) {
-              outGrid[gy][gx] = col;
-            }
+        if (gx >= 0 && gx < GRID_W && gy >= 0 && gy < GRID_H) {
+          outGrid[gy][gx] = col;
+          // Preenche micro-fendas adjacentes na curva sem multiplicar cálculos
+          const fx = pt.x - gx;
+          const fy = pt.y - gy;
+          if (Math.abs(fx) > 0.22) {
+            const nx = gx + (fx > 0 ? 1 : -1);
+            if (nx >= 0 && nx < GRID_W && !outGrid[gy][nx]) outGrid[gy][nx] = col;
+          }
+          if (Math.abs(fy) > 0.22) {
+            const ny = gy + (fy > 0 ? 1 : -1);
+            if (ny >= 0 && ny < GRID_H && !outGrid[ny][gx]) outGrid[ny][gx] = col;
           }
         }
       }
@@ -2416,11 +2746,14 @@
 
     if (useIK && childBone.parentBoneIdx >= 0 && rig.bones[childBone.parentBoneIdx]) {
       const parentBone = rig.bones[childBone.parentBoneIdx];
-      const grandBone = parentBone.parentBoneIdx >= 0 ? rig.bones[parentBone.parentBoneIdx] : null;
-      const grandAngle = grandBone ? grandBone._worldAngle : 0;
-      solveTwoBoneIK(parentBone, childBone, grandAngle, mouseX, mouseY);
-      applyBonePoseRecursive(targetTlIdx);
-      return;
+      // Mantém a base raiz (parentBoneIdx === -1) firme no lugar; dobra apenas articulações intermediárias!
+      if (parentBone.parentBoneIdx >= 0) {
+        const grandBone = rig.bones[parentBone.parentBoneIdx];
+        const grandAngle = grandBone ? grandBone._worldAngle : 0;
+        solveTwoBoneIK(parentBone, childBone, grandAngle, mouseX, mouseY);
+        applyBonePoseRecursive(targetTlIdx);
+        return;
+      }
     }
 
     const parentTlIdx = findParentBoneIndex(targetTlIdx);
@@ -2433,7 +2766,7 @@
       return;
     }
 
-    // Rotação direta suave (sem salto inicial, usando o delta do mouse)
+    // Rotação direta suave ancorada na própria base do osso (sem salto inicial)
     const curMouseAngle = Math.atan2(mouseY - childBone._worldPy, mouseX - childBone._worldPx);
     if (boneDragState && boneDragState.lastMouseAngle !== undefined) {
       let delta = curMouseAngle - boneDragState.lastMouseAngle;
@@ -2486,7 +2819,8 @@
           targetCtx.setLineDash([]);
         });
 
-        targetCtx.strokeStyle = isAct ? '#a6e3a1' : 'rgba(166, 227, 161, 0.55)';
+        const chainInfo = getLocalChainInfo(rig, bIdx);
+        targetCtx.strokeStyle = isAct ? chainInfo.color : 'rgba(166, 227, 161, 0.55)';
         targetCtx.lineWidth = 3;
         targetCtx.beginPath(); targetCtx.moveTo(px, py); targetCtx.lineTo(tx, ty); targetCtx.stroke();
 
@@ -2510,7 +2844,7 @@
           targetCtx.fillRect(px - 6.5, py - 6.5, 13, 13);
           targetCtx.strokeRect(px - 6.5, py - 6.5, 13, 13);
         } else {
-          targetCtx.fillStyle = isSelParent ? '#f9e2af' : '#40a02b';
+          targetCtx.fillStyle = isSelParent ? '#f9e2af' : chainInfo.color;
           targetCtx.strokeStyle = '#11111b'; targetCtx.lineWidth = 1.5;
           targetCtx.fillRect(px - 5.5, py - 5.5, 11, 11); targetCtx.strokeRect(px - 5.5, py - 5.5, 11, 11);
         }
@@ -2525,9 +2859,15 @@
   function clearActiveBone() {
     const rig = timelineBones[activeTimeline];
     if (rig) {
-      if (rig.baseGrid) frames[currentFrame][currentLayer].grid = cloneGrid(rig.baseGrid);
+      if (rig.layerBases) {
+        frames[currentFrame].forEach((l, i) => {
+          if (rig.layerBases[i]) l.grid = cloneGrid(rig.layerBases[i]);
+        });
+      } else if (rig.baseGrid) {
+        frames[currentFrame][currentLayer].grid = cloneGrid(rig.baseGrid);
+      }
       timelineBones[activeTimeline] = null;
-      drawCanvas(); saveState();
+      updateUI(); saveState();
     }
   }
 
@@ -2561,8 +2901,7 @@
       if (!rig || !rig.bones) return;
       const tl = timelines[idx];
       if (tl && tl[currentFrame]) {
-        const l = tl[currentFrame][Math.min(currentLayer, tl[currentFrame].length - 1)];
-        rig.baseGrid = cloneGrid(l.grid);
+        captureRigLayerBases(idx, rig);
         rig.shiftX = 0;
         rig.shiftY = 0;
         rig.bones.forEach(b => { b.angle = 0; b._worldAngle = 0; b._origPx = b._worldPx; b._origPy = b._worldPy; });
@@ -2674,8 +3013,9 @@
         hasAnyBone = true;
         const deg = Math.round((b.angle || 0) * (180 / Math.PI));
 
+        const chainInfo = getLocalChainInfo(rig, bIdx);
         const card = document.createElement('div');
-        card.style.cssText = `display:flex; flex-direction:column; gap:3px; background:var(--btn); padding:5px 6px; border-radius:4px; border:1px solid ${tlIdx === activeTimeline ? 'var(--success)' : 'var(--border)'};`;
+        card.style.cssText = `display:flex; flex-direction:column; gap:3px; background:var(--btn); padding:5px 6px; border-radius:4px; border:1px solid var(--border); border-left:4px solid ${chainInfo.color};`;
 
         const topRow = document.createElement('div');
         topRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; font-size:10px;';
@@ -2738,10 +3078,18 @@
           saveState();
         };
 
+        const delOneBtn = document.createElement('button');
+        delOneBtn.innerText = '🗑️';
+        delOneBtn.className = 'danger';
+        delOneBtn.style.cssText = 'padding:0px 4px; font-size:10px;';
+        delOneBtn.title = 'Apagar apenas este osso';
+        delOneBtn.onclick = () => deleteSingleBone(tlIdx, bIdx);
+
         rightInfo.appendChild(ikTargetBtn);
         rightInfo.appendChild(degLabel);
         rightInfo.appendChild(mirrorOneBtn);
         rightInfo.appendChild(resetOneBtn);
+        rightInfo.appendChild(delOneBtn);
         topRow.appendChild(titleSpan);
         topRow.appendChild(rightInfo);
 
@@ -2752,7 +3100,7 @@
         slider.max = '180';
         slider.step = '1';
         slider.value = Math.max(-180, Math.min(180, deg));
-        slider.style.cssText = 'width:100%; cursor:pointer; accent-color:#a6e3a1; margin:0;';
+        slider.style.cssText = `width:100%; cursor:pointer; accent-color:${chainInfo.color}; margin:0;`;
 
         slider.oninput = (e) => {
           const newDeg = parseInt(e.target.value, 10);
@@ -3220,6 +3568,15 @@
 
     // Ferramenta 1 e 3: 🦴 Criar Osso (O) ou ✥ Mover / Puxar Abas (J - modo seguro sem criar ossos)
     if (currentTool === 'bone' || currentTool === 'movebone') {
+      const activeRig = timelineBones[activeTimeline];
+      if (activeRig && activeRig.baseGrid) {
+        const baseHasPixels = activeRig.baseGrid.some(r => r.some(c => c !== null));
+        const layerHasPixels = activeLayer.grid.some(r => r.some(c => c !== null));
+        if (!baseHasPixels && layerHasPixels) {
+          activeRig.baseGrid = cloneGrid(activeLayer.grid);
+        }
+      }
+
       const rect = canvas.getBoundingClientRect();
       const pW = canvas.width / GRID_W;
       const pH = canvas.height / GRID_H;
@@ -3269,7 +3626,7 @@
         }
       }
 
-      // 3º PRIORIDADE: Abas Verdes (Reposicionar articulação / pivô)
+      // 3º PRIORIDADE: Abas Verdes (Apagar individualmente OU Reposicionar articulação / pivô)
       for (let i = 0; i < timelineBones.length; i++) {
         const rig = timelineBones[i];
         if (!rig || !rig.bones || timelineVisible[i] === false) continue;
@@ -3278,6 +3635,10 @@
           const bx = (b._worldPx + 0.5) * pW;
           const by = (b._worldPy + 0.5) * pH;
           if (Math.hypot(bx - mousePxX, by - mousePxY) <= pxTol) {
+            if (isDeleteSingleBoneMode) {
+              deleteSingleBone(i, bIdx);
+              return;
+            }
             switchTimeline(i);
             updateUI();
             boneDragState = { tlIdx: i, boneIdx: bIdx, mode: 'pivot' };
@@ -3286,10 +3647,10 @@
         }
       }
 
-      // Se estiver no modo seguro "Mover Abas", NÃO cria novo osso ao clicar fora!
-      if (currentTool === 'movebone') return;
+      // Se estiver no modo seguro "Mover Abas" ou "Apagar 1", NÃO cria novo osso ao clicar fora!
+      if (currentTool === 'movebone' || isDeleteSingleBoneMode) return;
 
-      const newIdx = addBoneToTimeline(activeTimeline, x, y);
+      const newIdx = addBoneToTimeline(activeTimeline, x, y, e.ctrlKey);
       boneDragState = { tlIdx: activeTimeline, boneIdx: newIdx, mode: 'pivot' };
       renderLayers();
       renderBoneSliders();
@@ -3297,31 +3658,76 @@
       return;
     }
 
-    // Ferramenta 2: 🔗 Ligar Osso (Liga qualquer aba verde de osso à imagem de outra Linha do Tempo)
+    // Ferramenta 2: 🔗 Ligar Osso (Liga dois ossos na MESMA imagem OU liga um osso a outra Linha do Tempo)
     if (currentTool === 'riglink') {
       const st = document.getElementById('rigStatusText');
-      const hitTol = Math.max(2.2, Math.max(GRID_W, GRID_H) * 0.025);
-      if (pendingRigParent === null) {
-        for (let i = 0; i < timelineBones.length; i++) {
-          const rig = timelineBones[i];
-          if (!rig || !rig.bones || timelineVisible[i] === false) continue;
-          const bIdx = rig.bones.findIndex(b => Math.hypot(b._worldPx - x, b._worldPy - y) <= hitTol);
-          if (bIdx !== -1) {
-            pendingRigParent = { tlIdx: i, boneIdx: bIdx };
-            if (st) st.innerHTML = `✅ Pai: <b>L${i + 1}.${bIdx + 1}</b>.<br><b>Passo 2:</b> Agora clique na <b>imagem</b> de outra Linha do Tempo!`;
-            drawCanvas();
-            return;
+      const rect = canvas.getBoundingClientRect();
+      const pW = canvas.width / GRID_W;
+      const pH = canvas.height / GRID_H;
+      const mousePxX = e.clientX - rect.left;
+      const mousePxY = e.clientY - rect.top;
+      const pxTol = 14;
+
+      // Procura se clicou em alguma aba de osso existente
+      let clickedBoneRef = null;
+      for (let i = 0; i < timelineBones.length; i++) {
+        const rig = timelineBones[i];
+        if (!rig || !rig.bones || timelineVisible[i] === false) continue;
+        for (let bIdx = rig.bones.length - 1; bIdx >= 0; bIdx--) {
+          const b = rig.bones[bIdx];
+          const bx = (b._worldPx + 0.5) * pW;
+          const by = (b._worldPy + 0.5) * pH;
+          if (Math.hypot(bx - mousePxX, by - mousePxY) <= pxTol) {
+            clickedBoneRef = { tlIdx: i, boneIdx: bIdx };
+            break;
           }
         }
-        if (st) st.innerHTML = '⚠️ Clique sobre a <b>aba verde</b> de um osso primeiro!';
+        if (clickedBoneRef) break;
+      }
+
+      if (pendingRigParent === null) {
+        if (clickedBoneRef) {
+          pendingRigParent = clickedBoneRef;
+          if (st) st.innerHTML = `✅ Pai: <b>L${clickedBoneRef.tlIdx + 1}.${clickedBoneRef.boneIdx + 1}</b>.<br><b>Passo 2:</b> Clique em <b>outro osso</b> (mesma imagem) ou na imagem de <b>outra Linha do Tempo</b>!`;
+          drawCanvas();
+        } else if (st) {
+          st.innerHTML = '⚠️ Clique sobre a <b>aba</b> de um osso pai primeiro!';
+        }
       } else {
-        let targetChildTl = -1;
-        for (let i = timelines.length - 1; i >= 0; i--) {
-          if (i === pendingRigParent.tlIdx || timelineVisible[i] === false) continue;
-          const f = timelines[i][currentFrame];
-          if (f && f.some(l => l.visible && l.grid[y] && l.grid[y][x])) {
-            targetChildTl = i;
-            break;
+        // Caso A: Clicou em outro osso na MESMA Linha do Tempo -> liga um osso ao outro!
+        if (clickedBoneRef && clickedBoneRef.tlIdx === pendingRigParent.tlIdx && clickedBoneRef.boneIdx !== pendingRigParent.boneIdx) {
+          const rig = timelineBones[clickedBoneRef.tlIdx];
+          const childBone = rig.bones[clickedBoneRef.boneIdx];
+          // Evita ciclo (o filho não pode ser ancestral do pai)
+          let check = pendingRigParent.boneIdx;
+          let isCycle = false;
+          while (check >= 0 && rig.bones[check]) {
+            if (check === clickedBoneRef.boneIdx) { isCycle = true; break; }
+            check = rig.bones[check].parentBoneIdx;
+          }
+          if (!isCycle) {
+            childBone.parentBoneIdx = pendingRigParent.boneIdx;
+            applyBonePoseRecursive(clickedBoneRef.tlIdx);
+            if (st) st.innerHTML = `🔗 Ligado! <b>L${pendingRigParent.tlIdx + 1}.${pendingRigParent.boneIdx + 1}</b> ➔ <b>L${clickedBoneRef.tlIdx + 1}.${clickedBoneRef.boneIdx + 1}</b>.`;
+          } else if (st) {
+            st.innerHTML = '⚠️ Não é possível ligar um osso pai dentro do próprio filho.';
+          }
+          pendingRigParent = null;
+          updateUI();
+          saveState();
+          return;
+        }
+
+        // Caso B: Clicou em um osso ou desenho de OUTRA Linha do Tempo
+        let targetChildTl = clickedBoneRef && clickedBoneRef.tlIdx !== pendingRigParent.tlIdx ? clickedBoneRef.tlIdx : -1;
+        if (targetChildTl === -1) {
+          for (let i = timelines.length - 1; i >= 0; i--) {
+            if (i === pendingRigParent.tlIdx || timelineVisible[i] === false) continue;
+            const f = timelines[i][currentFrame];
+            if (f && f.some(l => l.visible && l.grid[y] && l.grid[y][x])) {
+              targetChildTl = i;
+              break;
+            }
           }
         }
         if (targetChildTl === -1 && activeTimeline !== pendingRigParent.tlIdx) {
@@ -3335,10 +3741,10 @@
           }
           if (st) st.innerHTML = `🔗 Ligado! <b>L${pendingRigParent.tlIdx + 1}.${pendingRigParent.boneIdx + 1}</b> controla a <b>Linha ${targetChildTl + 1}</b>.`;
           pendingRigParent = null;
-          drawCanvas();
+          updateUI();
           saveState();
         } else if (st) {
-          st.innerHTML = '⚠️ Clique sobre o desenho de <b>outra Linha do Tempo</b>.';
+          st.innerHTML = '⚠️ Clique em <b>outro osso</b> ou no desenho de <b>outra Linha do Tempo</b>.';
         }
       }
       return;
@@ -3359,12 +3765,61 @@
     }
 
     if (currentTool === 'move') {
-      const clickedObj = findConnectedObjectAt(activeLayer.grid, x, y);
+      let clickedObj = findConnectedObjectAt(activeLayer.grid, x, y);
+
+      if (!clickedObj) {
+        for (let lIdx = frames[currentFrame].length - 1; lIdx >= 0; lIdx--) {
+          const candLayer = frames[currentFrame][lIdx];
+          if (!candLayer.visible) continue;
+          const foundInLayer = findConnectedObjectAt(candLayer.grid, x, y);
+          if (foundInLayer) {
+            currentLayer = lIdx;
+            renderLayers();
+            clickedObj = foundInLayer;
+            break;
+          }
+        }
+      }
+
       if (!clickedObj) {
         if (!e.ctrlKey) moveSelectedGroups = [];
         activeMoveDragGroup = null;
+        activeMoveChainRoot = null;
         drawCanvas();
         return;
+      }
+
+      clickedObj.forEach(p => { p.layerIdx = currentLayer; });
+
+      // Agrupa todas as camadas vinculadas à mesma cadeia de ossos da peça clicada!
+      activeMoveChainRoot = null;
+      const rigForMove = timelineBones[activeTimeline];
+      if (!e.ctrlKey && rigForMove && rigForMove.bones && rigForMove.bones.length > 0 && !(rigForMove.unriggedLayers && rigForMove.unriggedLayers[currentLayer])) {
+        const targetChainRoot = rigForMove.layerChainMap?.[currentLayer];
+        if (targetChainRoot !== undefined) {
+          const chainLayers = Object.entries(rigForMove.layerChainMap)
+            .filter(([_, rootVal]) => rootVal === targetChainRoot)
+            .map(([lKey]) => parseInt(lKey, 10));
+
+          if (chainLayers.length > 0) {
+            const combinedPixels = [];
+            chainLayers.forEach(lIdx => {
+              const lyr = frames[currentFrame][lIdx];
+              if (!lyr || !lyr.visible) return;
+              for (let gy = 0; gy < GRID_H; gy++) {
+                for (let gx = 0; gx < GRID_W; gx++) {
+                  if (lyr.grid[gy][gx]) {
+                    combinedPixels.push({ x: gx, y: gy, col: lyr.grid[gy][gx], layerIdx: lIdx });
+                  }
+                }
+              }
+            });
+            if (combinedPixels.length > 0) {
+              clickedObj = combinedPixels;
+              activeMoveChainRoot = targetChainRoot;
+            }
+          }
+        }
       }
 
       if (e.ctrlKey) {
@@ -3672,7 +4127,6 @@
           const exactY = (e.clientY - rect.top) / (canvas.height / GRID_H) - 0.5;
           solveChainFABRIK(boneDragState.tlIdx, boneDragState.boneIdx, exactX, exactY);
           applyBonePoseRecursive(boneDragState.tlIdx);
-          renderBoneSliders();
         } else if (boneDragState.mode === 'pivot') {
           b._origPx = cx;
           b._origPy = cy;
@@ -3681,7 +4135,6 @@
           if (!boneDragState.hasMoved && Math.hypot(x - boneDragState.startX, y - boneDragState.startY) < 0.5) return;
           boneDragState.hasMoved = true;
           solveBoneIKDrag(boneDragState.tlIdx, boneDragState.boneIdx, x, y);
-          renderBoneSliders();
         }
         drawCanvas();
       }
@@ -3913,36 +4366,52 @@
     document.getElementById('layerFrameNum').innerText = currentFrame + 1;
     list.innerHTML = '';
 
-    // Exibe a Hierarquia Multi-Osso (Rig Tree) no topo da Caixa 1
+    // Exibe a Hierarquia Multi-Osso (Rig Tree) indentada corretamente por cadeia independente na Caixa 1
     if (timelineBones.some(rig => rig && rig.bones && rig.bones.length > 0)) {
       const rigHeader = document.createElement('div');
       rigHeader.style.cssText = 'font-size:10px; font-weight:bold; opacity:0.75; margin-bottom:2px; text-transform:uppercase;';
       rigHeader.innerText = '🦴 Esqueleto (Hierarquia)';
       list.appendChild(rigHeader);
 
-      const renderTimelineRig = (tlIdx, depth = 0) => {
+      const renderBoneSubtree = (tlIdx, bIdx, depth = 0) => {
         const rig = timelineBones[tlIdx];
-        if (!rig || !rig.bones) return;
+        if (!rig || !rig.bones[bIdx]) return;
+        const b = rig.bones[bIdx];
         const tlName = timelines[tlIdx]?.[currentFrame]?.[0]?.name || `Linha ${tlIdx + 1}`;
+        const chainInfo = getLocalChainInfo(rig, bIdx);
 
-        rig.bones.forEach((b, bIdx) => {
-          const itemDepth = depth + bIdx;
-          const node = document.createElement('div');
-          node.style.cssText = `display:flex; align-items:center; justify-content:space-between; padding:3px 6px; margin-left:${itemDepth * 10}px; border-radius:4px; font-size:11px; cursor:pointer; background:${tlIdx === activeTimeline ? 'rgba(158, 206, 106, 0.22)' : 'rgba(0,0,0,0.22)'}; border:1px solid ${tlIdx === activeTimeline ? 'var(--success)' : 'transparent'};`;
-          node.innerHTML = `<span>${itemDepth > 0 ? '↳ ' : ''}🦴 <b>L${tlIdx + 1}.${bIdx + 1}</b> (${tlName})</span>`;
-          node.onclick = () => {
-            switchTimeline(tlIdx);
-            updateUI();
-          };
-          list.appendChild(node);
+        const node = document.createElement('div');
+        node.style.cssText = `display:flex; align-items:center; justify-content:space-between; padding:3px 6px; margin-left:${depth * 12}px; border-radius:4px; font-size:11px; cursor:pointer; background:rgba(0,0,0,0.22); border-left:3px solid ${chainInfo.color};`;
+        node.innerHTML = `<span>${depth > 0 ? '↳ ' : ''}<span style="color:${chainInfo.color};">●</span> <b>L${tlIdx + 1}.${bIdx + 1}</b> <small style="opacity:0.75;">(Esq. ${chainInfo.chainNumber} • ${tlName})</small></span>`;
+        node.onclick = () => {
+          switchTimeline(tlIdx);
+          updateUI();
+        };
+        list.appendChild(node);
 
-          (b.childrenTimelines || []).forEach(childTlIdx => renderTimelineRig(childTlIdx, itemDepth + 1));
+        // Renderiza filhos diretos desta cadeia na mesma linha
+        rig.bones.forEach((childB, childIdx) => {
+          if (childB.parentBoneIdx === bIdx) {
+            renderBoneSubtree(tlIdx, childIdx, depth + 1);
+          }
+        });
+
+        // Renderiza linhas filhas ligadas a este osso
+        (b.childrenTimelines || []).forEach(childTlIdx => {
+          const cRig = timelineBones[childTlIdx];
+          if (cRig && cRig.bones) {
+            cRig.bones.forEach((cb, cbIdx) => {
+              if (cb.parentBoneIdx < 0) renderBoneSubtree(childTlIdx, cbIdx, depth + 1);
+            });
+          }
         });
       };
 
       timelineBones.forEach((rig, idx) => {
         if (rig && rig.bones && rig.bones.length > 0 && findParentBoneIndex(idx) === -1) {
-          renderTimelineRig(idx, 0);
+          rig.bones.forEach((b, bIdx) => {
+            if (b.parentBoneIdx < 0) renderBoneSubtree(idx, bIdx, 0);
+          });
         }
       });
 
@@ -4634,9 +5103,14 @@
     if (!files.length) return;
     commitSelection();
 
-    // Verifica se a linha do tempo atual já tem pixels desenhados no frame atual
-    const currentHasPixels = frames[currentFrame].some(l => l.grid.some(row => row.some(cell => cell !== null)));
+    const separateTimelines = confirm(
+      `Importar ${files.length} parte(s):\n\n` +
+      `• OK = Criar uma Linha do Tempo separada para cada parte (ideal para esqueleto articulado)\n` +
+      `• Cancelar = Colocar todas na Linha do Tempo atual (em camadas separadas lado a lado)`
+    );
 
+    // 1. Carrega e recorta automaticamente a caixa exata dos pixels visíveis (ignora bordas transparentes!)
+    const trimmedParts = [];
     for (let idx = 0; idx < files.length; idx++) {
       const file = files[idx];
       const img = await new Promise(res => {
@@ -4645,43 +5119,185 @@
         i.src = URL.createObjectURL(file);
       });
 
-      // Mantém a resolução atual da tela (GRID_W x GRID_H) e copia a parte 1:1 centralizada
-      const drawW = Math.min(img.width, GRID_W);
-      const drawH = Math.min(img.height, GRID_H);
       const temp = document.createElement('canvas');
-      temp.width = drawW;
-      temp.height = drawH;
+      temp.width = img.width;
+      temp.height = img.height;
       const tCtx = temp.getContext('2d');
       tCtx.imageSmoothingEnabled = false;
-      tCtx.drawImage(img, 0, 0, drawW, drawH, 0, 0, drawW, drawH);
+      tCtx.drawImage(img, 0, 0);
 
-      const data = tCtx.getImageData(0, 0, drawW, drawH).data;
-      const newGrid = createEmptyGrid(GRID_W, GRID_H);
-      const offsetX = Math.max(0, Math.floor((GRID_W - drawW) / 2));
-      const offsetY = Math.max(0, Math.floor((GRID_H - drawH) / 2));
+      const data = tCtx.getImageData(0, 0, img.width, img.height).data;
+      let minX = img.width, maxX = -1, minY = img.height, maxY = -1;
 
-      for (let y = 0; y < drawH; y++) {
-        for (let x = 0; x < drawW; x++) {
-          const p = (y * drawW + x) * 4;
-          if (data[p + 3] > 128) {
-            newGrid[offsetY + y][offsetX + x] = "#" + ((1 << 24) + (data[p] << 16) + (data[p + 1] << 8) + data[p + 2]).toString(16).slice(1);
+      for (let y = 0; y < img.height; y++) {
+        for (let x = 0; x < img.width; x++) {
+          if (data[(y * img.width + x) * 4 + 3] > 128) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
           }
         }
       }
 
-      // Cria uma nova Linha do Tempo se for a 2ª+ parte OU se a linha atual já estiver ocupada
-      if (idx > 0 || currentHasPixels) {
-        addTimelineRow();
+      if (maxX === -1) continue; // Imagem totalmente transparente
+      const trimW = maxX - minX + 1;
+      const trimH = maxY - minY + 1;
+      const pixels = Array(trimH).fill().map(() => Array(trimW).fill(null));
+
+      for (let y = 0; y < trimH; y++) {
+        for (let x = 0; x < trimW; x++) {
+          const p = ((minY + y) * img.width + (minX + x)) * 4;
+          if (data[p + 3] > 128) {
+            pixels[y][x] = "#" + ((1 << 24) + (data[p] << 16) + (data[p + 1] << 8) + data[p + 2]).toString(16).slice(1);
+          }
+        }
       }
+
       const cleanPartName = file.name.replace(/\.[^/.]+$/, '').slice(0, 18) || `Parte ${idx + 1}`;
-      frames[currentFrame][currentLayer].grid = newGrid;
-      frames[currentFrame][currentLayer].name = cleanPartName;
-      if (timelineBones[activeTimeline]) {
-        timelineBones[activeTimeline].baseGrid = cloneGrid(newGrid);
-        applyBonePoseRecursive(activeTimeline);
-      }
-      characterPartsLibrary.push({ name: cleanPartName, w: GRID_W, h: GRID_H, grid: cloneGrid(newGrid) });
+      trimmedParts.push({ name: cleanPartName, w: trimW, h: trimH, pixels });
     }
+
+    if (!trimmedParts.length) {
+      event.target.value = '';
+      return;
+    }
+
+    // 2. Mede até onde vão os desenhos já existentes no frame atual para nunca colar em cima deles
+    const gap = 8;
+    let existingMaxX = 0;
+    let existingMaxY = 0;
+    let hasExistingPixels = false;
+
+    frames[currentFrame].forEach(l => {
+      if (!l.visible) return;
+      for (let y = 0; y < GRID_H; y++) {
+        for (let x = 0; x < GRID_W; x++) {
+          if (l.grid[y][x]) {
+            hasExistingPixels = true;
+            if (x + 1 > existingMaxX) existingMaxX = x + 1;
+            if (y + 1 > existingMaxY) existingMaxY = y + 1;
+          }
+        }
+      }
+    });
+
+    // 3. Calcula o tamanho necessário da tela e expande automaticamente se não couber
+    let reqW = GRID_W;
+    let reqH = GRID_H;
+    const startX = (!separateTimelines && hasExistingPixels) ? (existingMaxX + gap) : gap;
+
+    if (separateTimelines) {
+      trimmedParts.forEach(pt => {
+        if (pt.w + gap * 2 > reqW) reqW = pt.w + gap * 2;
+        if (pt.h + gap * 2 > reqH) reqH = pt.h + gap * 2;
+      });
+    } else {
+      const totalPartsW = trimmedParts.reduce((s, p) => s + p.w + gap, startX);
+      const targetRowW = Math.max(GRID_W, Math.min(1024, totalPartsW));
+      let simX = startX, simY = gap, simRowH = 0, maxUsedW = GRID_W;
+
+      trimmedParts.forEach(pt => {
+        if (simX + pt.w > targetRowW - gap && simX > gap) {
+          simX = gap;
+          simY += Math.max(simRowH, existingMaxY) + gap;
+          simRowH = 0;
+        }
+        maxUsedW = Math.max(maxUsedW, simX + pt.w + gap);
+        simX += pt.w + gap;
+        simRowH = Math.max(simRowH, pt.h);
+      });
+      reqW = Math.max(reqW, maxUsedW);
+      reqH = Math.max(reqH, simY + simRowH + gap);
+    }
+
+    reqW = Math.min(1024, reqW);
+    reqH = Math.min(1024, reqH);
+    if (reqW > GRID_W || reqH > GRID_H) {
+      changeResolution(reqW, reqH);
+      const gridSel = document.getElementById('gridSizeSelect');
+      const customBox = document.getElementById('customGridBox');
+      const presetVal = `${GRID_W}x${GRID_H}`;
+      if (gridSel) {
+        if (Array.from(gridSel.options).some(o => o.value === presetVal)) {
+          gridSel.value = presetVal;
+          if (customBox) customBox.style.display = 'none';
+        } else {
+          gridSel.value = 'custom';
+          if (customBox) customBox.style.display = 'flex';
+          const cw = document.getElementById('customGridW');
+          const ch = document.getElementById('customGridH');
+          if (cw) cw.value = GRID_W;
+          if (ch) ch.value = GRID_H;
+        }
+      }
+    }
+
+    // 4. Posiciona cada parte na grade com folga de 8px sem encostar nas anteriores
+    const currentHasPixels = hasExistingPixels;
+    let cursorX = startX;
+    let cursorY = gap;
+    let rowMaxH = 0;
+
+    trimmedParts.forEach((pt, idx) => {
+      const newGrid = createEmptyGrid(GRID_W, GRID_H);
+      let offsetX, offsetY;
+
+      if (separateTimelines) {
+        offsetX = Math.max(0, Math.floor((GRID_W - pt.w) / 2));
+        offsetY = Math.max(0, Math.floor((GRID_H - pt.h) / 2));
+      } else {
+        if (cursorX + pt.w > GRID_W - gap && cursorX > gap) {
+          cursorX = gap;
+          cursorY += rowMaxH + gap;
+          rowMaxH = 0;
+        }
+        offsetX = Math.max(0, Math.min(GRID_W - pt.w, cursorX));
+        offsetY = Math.max(0, Math.min(GRID_H - pt.h, cursorY));
+        cursorX += pt.w + gap;
+        if (pt.h > rowMaxH) rowMaxH = pt.h;
+      }
+
+      for (let y = 0; y < Math.min(pt.h, GRID_H - offsetY); y++) {
+        for (let x = 0; x < Math.min(pt.w, GRID_W - offsetX); x++) {
+          if (pt.pixels[y][x]) newGrid[offsetY + y][offsetX + x] = pt.pixels[y][x];
+        }
+      }
+
+      if (separateTimelines) {
+        if (idx > 0 || currentHasPixels) addTimelineRow();
+        frames[currentFrame][currentLayer].grid = newGrid;
+        frames[currentFrame][currentLayer].name = pt.name;
+        if (timelineBones[activeTimeline]) {
+          captureRigLayerBases(activeTimeline, timelineBones[activeTimeline]);
+          applyBonePoseRecursive(activeTimeline);
+        }
+      } else {
+        const curLayerHasPixels = frames[currentFrame][currentLayer].grid.some(r => r.some(c => c !== null));
+        if (idx > 0 || curLayerHasPixels) {
+          frames[currentFrame].push({
+            name: pt.name,
+            visible: true,
+            blend: 'source-over',
+            grid: newGrid
+          });
+          currentLayer = frames[currentFrame].length - 1;
+        } else {
+          frames[currentFrame][currentLayer].grid = newGrid;
+          frames[currentFrame][currentLayer].name = pt.name;
+        }
+
+        const rig = timelineBones[activeTimeline];
+        if (rig) {
+          if (!rig.layerBases) rig.layerBases = [];
+          rig.layerBases[currentLayer] = cloneGrid(newGrid);
+          rig.baseGrid = cloneGrid(newGrid);
+          applyBonePoseRecursive(activeTimeline);
+        }
+      }
+
+      characterPartsLibrary.push({ name: pt.name, w: GRID_W, h: GRID_H, grid: cloneGrid(newGrid) });
+    });
 
     renderPartsLibrary();
     updateUI();
@@ -4777,9 +5393,10 @@
   }
 
   function buildFullProjectObject(projectName) {
+    saveCurrentFrameBoneAngles();
     timelines[activeTimeline] = frames;
     return {
-      version: 6,
+      version: 7,
       projectName,
       gridW: GRID_W,
       gridH: GRID_H,
@@ -4788,6 +5405,8 @@
       timelines,
       timelineVisible,
       timelineOpacity,
+      timelineBones,
+      characterPartsLibrary,
       paletteColors
     };
   }
@@ -4889,12 +5508,19 @@
       renderPalette();
     }
 
+    timelineBones = Array.isArray(data.timelineBones) ? data.timelineBones : [];
+    characterPartsLibrary = Array.isArray(data.characterPartsLibrary) ? data.characterPartsLibrary : [];
+    boneDragState = null;
+    pendingRigParent = null;
+
     currentFrame = 0;
     currentLayer = 0;
     selection = null;
     activeShape = null;
     warpBox = null;
     updateCanvasDimensions();
+    syncBonesToCurrentFrame();
+    renderPartsLibrary();
     saveState();
     updateUI();
   }
