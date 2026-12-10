@@ -148,6 +148,7 @@
     <button onclick="document.getElementById('importSeqInput').click()" title="Importa uma sequência de imagens como Frames na Linha do Tempo atual">🎞️ Importar Seq.</button>
     <input type="file" id="importSheetInput" accept="image/*" style="display:none" onchange="openSheetModal(event)">
     <button onclick="document.getElementById('importSheetInput').click()">🧩 Fatiar Sheet</button>
+    <button class="success" onclick="exportSinglePNG()" title="Exportar quadro atual em PNG transparente (1x, 4x ou 8x)">🖼️ Exportar PNG</button>
     <button class="success" onclick="openExportSheetModal()">📥 PNG Sheet</button>
     <button class="success" id="exportGifBtn" onclick="exportGIF()">🎬 Exportar GIF</button>
     <button class="success" id="exportZipBtn" onclick="exportZIP()">📦 Exportar ZIP</button>
@@ -176,6 +177,9 @@
           <button id="tool-fill" onclick="setTool('fill')"><span>🪣 Balde</span><span class="shortcut">G</span></button>
           <button id="tool-picker" onclick="setTool('picker')"><span>💉 Gotas</span><span class="shortcut">I</span></button>
           <button id="tool-dissolve" onclick="setTool('dissolve')" style="grid-column: span 2;"><span>🌫️ Dissolver (Spray)</span><span class="shortcut">D</span></button>
+          <button id="tool-shade" onclick="setTool('shade')" title="Escurece pixels ao passar o pincel (Alt + Pincel = Clareia)"><span>🌓 Sombrear</span><span class="shortcut">S</span></button>
+          <button id="tool-replace" onclick="setTool('replace')" title="Clique em uma cor para trocar todas iguais na camada (Shift + Clique = Todos os Frames)"><span>🎨 Trocar Cor</span><span class="shortcut">H</span></button>
+          <button onclick="applyAutoOutline()" style="grid-column: span 2;" title="Cria contorno automático de 1px ao redor do desenho atual usando a cor selecionada"><span>🖋️ Auto-Contorno (1px)</span></button>
           <button id="tool-warp" onclick="setTool('warp')" style="grid-column: span 2;"><span>✂️ Recortar c/ Deformação</span><span class="shortcut">T</span></button>
           <button id="tool-text" onclick="setTool('text')" style="grid-column: span 2;"><span>🔤 Texto & Fontes</span><span class="shortcut">X</span></button>
         </div>
@@ -299,6 +303,36 @@
                 <span id="gradActiveStopPos" style="font-size:10px; font-family:monospace; font-weight:bold;">0%</span>
               </div>
               <button id="delGradStopBtn" onclick="deleteSelectedGradStop()" style="padding:2px 6px; font-size:10px;" title="Excluir ponto selecionado (mínimo 2 pontos)">🗑️</button>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:5px; margin-top:6px; background:rgba(0,0,0,0.2); padding:6px 8px; border-radius:5px; border:1px solid var(--border);">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <label style="font-size:11px; font-weight:600; display:flex; align-items:center; gap:4px; cursor:pointer;" title="Ajusta Matiz, Saturação e Brilho ao vivo sem tampar a tela">
+              <input type="checkbox" id="hslPanelToggleCheck" onchange="toggleHslPanel(this.checked)"> 🎨 Matiz, Sat. & Brilho
+            </label>
+          </div>
+          <div id="hslControlsBox" style="display:none; flex-direction:column; gap:5px;">
+            <div>
+              <div style="display:flex; justify-content:space-between; font-size:10px;"><span>Matiz:</span><span id="hslHueVal" style="font-family:monospace; font-weight:bold;">0°</span></div>
+              <input type="range" id="hslHueSlider" min="-180" max="180" value="0" oninput="previewHslAdjustment()" style="width:100%; cursor:pointer; accent-color:var(--accent); margin:0;">
+            </div>
+            <div>
+              <div style="display:flex; justify-content:space-between; font-size:10px;"><span>Saturação:</span><span id="hslSatVal" style="font-family:monospace; font-weight:bold;">0%</span></div>
+              <input type="range" id="hslSatSlider" min="-100" max="100" value="0" oninput="previewHslAdjustment()" style="width:100%; cursor:pointer; accent-color:var(--success); margin:0;">
+            </div>
+            <div>
+              <div style="display:flex; justify-content:space-between; font-size:10px;"><span>Brilho:</span><span id="hslLightVal" style="font-family:monospace; font-weight:bold;">0%</span></div>
+              <input type="range" id="hslLightSlider" min="-100" max="100" value="0" oninput="previewHslAdjustment()" style="width:100%; cursor:pointer; accent-color:#f9e2af; margin:0;">
+            </div>
+            <label style="font-size:10px; display:flex; align-items:center; gap:4px; cursor:pointer;">
+              <input type="checkbox" id="hslAllFramesCheck" onchange="previewHslAdjustment()"> Todos os frames da linha
+            </label>
+            <div style="display:flex; gap:4px; margin-top:2px;">
+              <button onclick="resetHslSliders()" style="flex:1; padding:3px; font-size:10px;" title="Voltar sliders para 0">↺ Zerar</button>
+              <button onclick="closeHslPanel(false)" style="flex:1; padding:3px; font-size:10px;" title="Cancelar e restaurar cores originais">✖</button>
+              <button class="success" onclick="closeHslPanel(true)" style="flex:1; padding:3px; font-size:10px;" title="Confirmar ajuste de cores">✅ Aplicar</button>
             </div>
           </div>
         </div>
@@ -520,6 +554,204 @@
     preview.style.height = preview.height + 'px';
   }
 
+  // --- FERRAMENTAS DE ACABAMENTO: SOMBREAR, TROCAR COR E AUTO-CONTORNO ---
+  function adjustHexBrightness(hex, amount) {
+    const { r, g, b } = hexToRgbObj(hex);
+    const clamp = (v) => Math.max(0, Math.min(255, Math.round(v + amount)));
+    return '#' + ((1 << 24) + (clamp(r) << 16) + (clamp(g) << 8) + clamp(b)).toString(16).slice(1);
+  }
+
+  function applyShadeAt(cx, cy, grid, lighten = false) {
+    applyBrushAt(cx, cy, (px, py) => {
+      const existing = grid[py][px];
+      if (existing) {
+        grid[py][px] = adjustHexBrightness(existing, lighten ? 22 : -22);
+      }
+    });
+  }
+
+  function replaceColorInGrid(grid, targetColor, newColor) {
+    if (!targetColor || targetColor.toLowerCase() === newColor.toLowerCase()) return;
+    for (let y = 0; y < GRID_H; y++) {
+      for (let x = 0; x < GRID_W; x++) {
+        if (grid[y][x] && grid[y][x].toLowerCase() === targetColor.toLowerCase()) {
+          grid[y][x] = newColor;
+        }
+      }
+    }
+  }
+
+  function replaceColorAllFrames(targetColor, newColor) {
+    if (!targetColor || targetColor.toLowerCase() === newColor.toLowerCase()) return;
+    timelines.forEach(tl => {
+      tl.forEach(frameLayers => {
+        frameLayers.forEach(layer => replaceColorInGrid(layer.grid, targetColor, newColor));
+      });
+    });
+  }
+
+  function applyAutoOutline() {
+    commitSelection();
+    const grid = frames[currentFrame][currentLayer].grid;
+    const outlineCoords = [];
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+    for (let y = 0; y < GRID_H; y++) {
+      for (let x = 0; x < GRID_W; x++) {
+        if (grid[y][x]) continue;
+        const touchesPixel = dirs.some(([dx, dy]) => {
+          const nx = x + dx, ny = y + dy;
+          return nx >= 0 && nx < GRID_W && ny >= 0 && ny < GRID_H && grid[ny][nx];
+        });
+        if (touchesPixel) outlineCoords.push({ x, y });
+      }
+    }
+
+    if (outlineCoords.length === 0) return;
+    outlineCoords.forEach(({ x, y }) => { grid[y][x] = currentColor; });
+
+    const rig = timelineBones[activeTimeline];
+    if (rig && rig.layerBases) {
+      captureRigLayerBases(activeTimeline, rig);
+    }
+
+    drawCanvas();
+    saveState();
+  }
+
+  // --- AJUSTE DE MATIZ, SATURAÇÃO E BRILHO (HSL AO VIVO) ---
+  let hslBackupGrids = null;
+
+  function rgbToHslObj(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    let h = 0, s = 0, l = (max + min) / 2;
+    if (max !== min) {
+      const d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+      else if (max === g) h = ((b - r) / d + 2) / 6;
+      else h = ((r - g) / d + 4) / 6;
+    }
+    return { h: h * 360, s: s * 100, l: l * 100 };
+  }
+
+  function hslToHexStr(h, s, l) {
+    h = ((Number(h) % 360) + 360) % 360;
+    s = Math.max(0, Math.min(100, Number(s))) / 100;
+    l = Math.max(0, Math.min(100, Number(l))) / 100;
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = l - c / 2;
+    let r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; }
+    else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    const toHex2 = (v) => Math.max(0, Math.min(255, Math.round((v + m) * 255))).toString(16).padStart(2, '0');
+    return `#${toHex2(r)}${toHex2(g)}${toHex2(b)}`;
+  }
+
+  function toggleHslPanel(checked) {
+    const box = document.getElementById('hslControlsBox');
+    if (checked) {
+      commitSelection();
+      hslBackupGrids = frames.map(frameLayers =>
+        frameLayers.map(lyr => cloneGrid(lyr.grid))
+      );
+      resetHslSliders(false);
+      if (box) box.style.display = 'flex';
+    } else {
+      closeHslPanel(false);
+    }
+  }
+
+  function resetHslSliders(runPreview = true) {
+    document.getElementById('hslHueSlider').value = 0;
+    document.getElementById('hslSatSlider').value = 0;
+    document.getElementById('hslLightSlider').value = 0;
+    if (runPreview) previewHslAdjustment();
+    else {
+      document.getElementById('hslHueVal').innerText = '0°';
+      document.getElementById('hslSatVal').innerText = '0%';
+      document.getElementById('hslLightVal').innerText = '0%';
+    }
+  }
+
+  function previewHslAdjustment() {
+    if (!hslBackupGrids) return;
+    const dH = parseInt(document.getElementById('hslHueSlider').value, 10) || 0;
+    const dS = parseInt(document.getElementById('hslSatSlider').value, 10) || 0;
+    const dL = parseInt(document.getElementById('hslLightSlider').value, 10) || 0;
+    const allFrames = document.getElementById('hslAllFramesCheck').checked;
+
+    document.getElementById('hslHueVal').innerText = `${dH > 0 ? '+' : ''}${dH}°`;
+    document.getElementById('hslSatVal').innerText = `${dS > 0 ? '+' : ''}${dS}%`;
+    document.getElementById('hslLightVal').innerText = `${dL > 0 ? '+' : ''}${dL}%`;
+
+    const colorCache = new Map();
+    const transformHex = (hex) => {
+      if (colorCache.has(hex)) return colorCache.get(hex);
+      const { r, g, b } = hexToRgbObj(hex);
+      const hsl = rgbToHslObj(r, g, b);
+      const out = hslToHexStr(hsl.h + dH, hsl.s + dS, hsl.l + dL);
+      colorCache.set(hex, out);
+      return out;
+    };
+
+    frames.forEach((frameLayers, fIdx) => {
+      frameLayers.forEach((lyr, lIdx) => {
+        const origGrid = hslBackupGrids[fIdx]?.[lIdx];
+        if (!origGrid) return;
+
+        // Se não marcou "Todos os frames", ajusta apenas o frame atual e restaura os demais
+        if (!allFrames && fIdx !== currentFrame) {
+          lyr.grid = cloneGrid(origGrid);
+          return;
+        }
+
+        // Ajusta a camada ativa (ou todas as camadas visíveis se a camada ativa estiver vazia)
+        const activeHasPixels = hslBackupGrids[currentFrame]?.[currentLayer]?.some(r => r.some(c => c !== null));
+        if (activeHasPixels && lIdx !== currentLayer) {
+          lyr.grid = cloneGrid(origGrid);
+          return;
+        }
+
+        const nextGrid = createEmptyGrid(GRID_W, GRID_H);
+        for (let y = 0; y < GRID_H; y++) {
+          for (let x = 0; x < GRID_W; x++) {
+            const col = origGrid[y][x];
+            if (col) nextGrid[y][x] = transformHex(col);
+          }
+        }
+        lyr.grid = nextGrid;
+      });
+    });
+
+    drawCanvas();
+  }
+
+  function closeHslPanel(applyChanges) {
+    if (hslBackupGrids && !applyChanges) {
+      frames.forEach((frameLayers, fIdx) => {
+        frameLayers.forEach((lyr, lIdx) => {
+          if (hslBackupGrids[fIdx]?.[lIdx]) lyr.grid = cloneGrid(hslBackupGrids[fIdx][lIdx]);
+        });
+      });
+    } else if (applyChanges && timelineBones[activeTimeline]) {
+      captureRigLayerBases(activeTimeline, timelineBones[activeTimeline]);
+    }
+    hslBackupGrids = null;
+    const box = document.getElementById('hslControlsBox');
+    const chk = document.getElementById('hslPanelToggleCheck');
+    if (box) box.style.display = 'none';
+    if (chk) chk.checked = false;
+    drawCanvas();
+    if (applyChanges) saveState();
+  }
+
   function init() {
     frames = [createNewFrame(GRID_W, GRID_H)];
     timelines = [frames];
@@ -569,13 +801,18 @@
   }
 
   function saveState() {
+    if (hslBackupGrids && document.getElementById('hslPanelToggleCheck')?.checked) {
+      hslBackupGrids = frames.map(frameLayers => frameLayers.map(lyr => cloneGrid(lyr.grid)));
+      resetHslSliders(false);
+    }
     const snapshot = getHistorySnapshot();
     // Evita salvar estado idêntico (impede etapas duplicadas ou pulos no Desfazer)
     if (history.length > 0 && history[history.length - 1] === snapshot) {
       updateUndoRedoButtons();
       return;
     }
-    if (history.length >= 60) history.shift();
+    const maxHistory = (GRID_W * GRID_H >= 262144) ? 15 : 60;
+    while (history.length >= maxHistory) history.shift();
     history.push(snapshot);
     redoStack = [];
     updateUndoRedoButtons();
@@ -646,7 +883,7 @@
     }
 
 
-     const map = { o: 'bone', k: 'riglink', j: 'movebone', b: 'pen', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect', c: 'circle', m: 'select', v: 'move', w: 'wand', d: 'dissolve', t: 'warp', x: 'text' };
+    const map = { o: 'bone', k: 'riglink', j: 'movebone', b: 'pen', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect', c: 'circle', m: 'select', v: 'move', w: 'wand', d: 'dissolve', s: 'shade', h: 'replace', t: 'warp', x: 'text' };
     if (map[key]) setTool(map[key]);
   });
 
@@ -1163,27 +1400,54 @@
   }
 
   // --- RENDERIZAÇÃO COM BLEND MODES ---
+  const _hexUint32Cache = new Map();
+  function hexToUint32LE(hex) {
+    let val = _hexUint32Cache.get(hex);
+    if (val !== undefined) return val;
+    const clean = hex.replace('#', '');
+    const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean;
+    const num = parseInt(full, 16);
+    const r = (num >> 16) & 255;
+    const g = (num >> 8) & 255;
+    const b = num & 255;
+    val = (255 << 24) | (b << 16) | (g << 8) | r;
+    _hexUint32Cache.set(hex, val);
+    return val;
+  }
+
   function renderLayersToCtx(targetCtx, frameLayers, pW, pH, alphaMultiplier = 1) {
-    const tempLayerCanvas = document.createElement('canvas');
-    tempLayerCanvas.width = targetCtx.canvas.width;
-    tempLayerCanvas.height = targetCtx.canvas.height;
-    const tCtx = tempLayerCanvas.getContext('2d');
+    const gridCanvas = document.createElement('canvas');
+    gridCanvas.width = GRID_W;
+    gridCanvas.height = GRID_H;
+    const gCtx = gridCanvas.getContext('2d');
+    const imgData = gCtx.createImageData(GRID_W, GRID_H);
+    const buf32 = new Uint32Array(imgData.data.buffer);
 
     frameLayers.forEach(layer => {
       if (!layer.visible) return;
-      tCtx.clearRect(0, 0, tempLayerCanvas.width, tempLayerCanvas.height);
+      buf32.fill(0);
+      let hasAny = false;
+
       for (let y = 0; y < GRID_H; y++) {
+        const row = layer.grid[y];
+        const rowOffset = y * GRID_W;
         for (let x = 0; x < GRID_W; x++) {
-          if (layer.grid[y][x]) {
-            tCtx.fillStyle = layer.grid[y][x];
-            tCtx.fillRect(x * pW, y * pH, pW, pH);
+          const col = row[x];
+          if (col) {
+            buf32[rowOffset + x] = hexToUint32LE(col);
+            hasAny = true;
           }
         }
       }
+
+      if (!hasAny) return;
+      gCtx.putImageData(imgData, 0, 0);
+
       targetCtx.save();
+      targetCtx.imageSmoothingEnabled = false;
       targetCtx.globalAlpha = alphaMultiplier;
       targetCtx.globalCompositeOperation = layer.blend || 'source-over';
-      targetCtx.drawImage(tempLayerCanvas, 0, 0);
+      targetCtx.drawImage(gridCanvas, 0, 0, GRID_W, GRID_H, 0, 0, targetCtx.canvas.width, targetCtx.canvas.height);
       targetCtx.restore();
     });
   }
@@ -1783,8 +2047,13 @@
   }
 
   function hexToRgbObj(hex) {
-    const clean = hex.replace('#', '');
-    const num = parseInt(clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean, 16);
+    if (!hex || typeof hex !== 'string') return { r: 0, g: 0, b: 0 };
+    const clean = hex.replace('#', '').trim();
+    const full = clean.length === 3
+      ? clean.split('').map(c => c + c).join('')
+      : clean.padEnd(6, '0').slice(0, 6);
+    const num = parseInt(full, 16);
+    if (Number.isNaN(num)) return { r: 0, g: 0, b: 0 };
     return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
   }
 
@@ -1792,10 +2061,11 @@
     const clamped = Math.max(0, Math.min(1, t));
     const a = hexToRgbObj(hexA);
     const b = hexToRgbObj(hexB);
-    const r = Math.round(a.r + (b.r - a.r) * clamped);
-    const g = Math.round(a.g + (b.g - a.g) * clamped);
-    const bl = Math.round(a.b + (b.b - a.b) * clamped);
-    return '#' + ((1 << 24) + (r << 16) + (g << 8) + bl).toString(16).slice(1);
+    const toHex2 = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+    const r = toHex2(a.r + (b.r - a.r) * clamped);
+    const g = toHex2(a.g + (b.g - a.g) * clamped);
+    const bl = toHex2(a.b + (b.b - a.b) * clamped);
+    return `#${r}${g}${bl}`;
   }
 
   function floodFill(grid, startX, startY, target, replacement) {
@@ -4207,6 +4477,12 @@
       currentPenStrokePoints = [{ x, y }];
       applyMirrorCoords(x, y, (mx, my) => applyBrushAt(mx, my, (bx, by) => activeLayer.grid[by][bx] = currentColor));
     }
+   if (currentTool === 'shade') applyMirrorCoords(x, y, (mx, my) => applyShadeAt(mx, my, activeLayer.grid, e.altKey));
+    if (currentTool === 'replace' && activeLayer.grid[y][x]) {
+      const targetCol = activeLayer.grid[y][x];
+      if (e.shiftKey) replaceColorAllFrames(targetCol, currentColor);
+      else replaceColorInGrid(activeLayer.grid, targetCol, currentColor);
+    }
     if (currentTool === 'dissolve') applyMirrorCoords(x, y, (mx, my) => applyDissolveAt(mx, my, activeLayer.grid, currentColor));
     if (currentTool === 'eraser') applyMirrorCoords(x, y, (mx, my) => applyBrushAt(mx, my, (bx, by) => activeLayer.grid[by][bx] = null));
     if (currentTool === 'fill') applyMirrorCoords(x, y, (mx, my) => floodFill(activeLayer.grid, mx, my, activeLayer.grid[my][mx], currentColor));
@@ -4491,6 +4767,7 @@
       if (!lastPt || lastPt.x !== cx || lastPt.y !== cy) currentPenStrokePoints.push({ x: cx, y: cy });
       applyMirrorCoords(cx, cy, (mx, my) => applyBrushAt(mx, my, (bx, by) => activeLayer.grid[by][bx] = currentColor));
     }
+    if (currentTool === 'shade') applyMirrorCoords(cx, cy, (mx, my) => applyShadeAt(mx, my, activeLayer.grid, e.altKey));
     if (currentTool === 'dissolve') applyMirrorCoords(cx, cy, (mx, my) => applyDissolveAt(mx, my, activeLayer.grid, currentColor));
     if (currentTool === 'eraser') applyMirrorCoords(cx, cy, (mx, my) => applyBrushAt(mx, my, (bx, by) => activeLayer.grid[by][bx] = null));
     drawCanvas();
@@ -4987,6 +5264,31 @@
     document.getElementById('expSheetRows').value = defaultRows;
     updateExportSheetPreview();
     document.getElementById('exportSheetModal').style.display = 'flex';
+  }
+  
+    function exportSinglePNG() {
+    commitSelection();
+    const rawScale = prompt(`Ampliar quantas vezes ao exportar PNG transparente?\n(1 = original ${GRID_W}×${GRID_H}px | 4 = ${GRID_W * 4}×${GRID_H * 4}px | 8 = ${GRID_W * 8}×${GRID_H * 8}px)`, '4');
+    if (rawScale === null) return;
+    const scale = Math.max(1, Math.min(16, parseInt(rawScale, 10) || 1));
+
+    const expCanvas = document.createElement('canvas');
+    expCanvas.width = GRID_W * scale;
+    expCanvas.height = GRID_H * scale;
+    const eCtx = expCanvas.getContext('2d');
+    eCtx.imageSmoothingEnabled = false;
+
+    timelines.forEach((tl, tlIdx) => {
+      if (timelineVisible[tlIdx] !== false && tl[currentFrame]) {
+        const op = timelineOpacity[tlIdx] !== undefined ? timelineOpacity[tlIdx] : 1;
+        renderLayersToCtx(eCtx, tl[currentFrame], scale, scale, op);
+      }
+    });
+
+    const link = document.createElement('a');
+    link.download = `pixel_art_F${currentFrame + 1}_${GRID_W * scale}x${GRID_H * scale}.png`;
+    link.href = expCanvas.toDataURL('image/png');
+    link.click();
   }
 
   function updateExportSheetPreview() {
