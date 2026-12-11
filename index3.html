@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Animationbox Studio - HTML5 Clone</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <input type="file" id="assetLoader" accept="image/*" multiple style="display:none" onchange="handleCustomAssetUpload(event)">
+  <input type="file" id="jsonLoader" accept=".json" style="display:none" onchange="importProjectJSON(event)">
+  <input type="file" id="abJsonLoader" accept=".json" style="display:none" onchange="importAnimationboxJSON(event)">
+  
+  <!-- BARRA SUPERIOR -->
+  <div class="topbar">
+    <div class="menu-left">
+      <div class="logo-box"></div>
+      <div class="menu-item">File
+        <div class="dropdown">
+          <div onclick="loadPreset('human')">Novo: Humano (Preset)</div>
+          <div onclick="loadPreset('dog')">Novo: Quadrúpede / Cão</div>
+          <div onclick="document.getElementById('abJsonLoader').click()">Importar Animação AB (.json)</div>
+          <div onclick="exportAnimationboxJSON()">Exportar Animação AB (.json)</div>
+          <div onclick="exportProjectJSON()">Salvar Projeto Completo (.json)</div>
+          <div onclick="document.getElementById('jsonLoader').click()">Abrir Projeto Completo (.json)</div>
+         <div onclick="openSpritesheetPreview()">Pré-visualizar &amp; Exportar Spritesheet</div>
+          <div onclick="exportPNGSequence()">Exportar Sequência PNG</div>
+        </div>
+      </div>
+      <div class="menu-item">Edit
+        <div class="dropdown">
+          <div onclick="addKeyframe()">Inserir Keyframe (K)</div>
+          <div onclick="deleteKeyframe()">Remover Keyframe</div>
+          <div onclick="resetPose()">Resetar Pose</div>
+        </div>
+      </div>
+      <div class="menu-item">Options
+        <div class="dropdown">
+          <div onclick="toggleOnionSkin()">Alternar Onion Skin (O)</div>
+          <div onclick="toggleBonesVisibility()">Mostrar/Ocultar Ossos (B)</div>
+        </div>
+      </div>
+      <div class="menu-item">Help
+        <div class="dropdown">
+          <div onclick="toggleHelpModal(true)">Atalhos e Guia Rápido (H)</div>
+          <div onclick="alert('Animationbox Studio Web\nÁrea de exportação: 420x420 px\nCompatível com Buildbox 2D/3D')">Sobre o Editor</div>
+        </div>
+      </div>
+      <div style="display:flex; gap:4px; margin-left:6px;">
+        <button class="btn-small" id="undoBtn" onclick="undoAction()" title="Desfazer (Ctrl+Z)" disabled>↩ Desfazer</button>
+        <button class="btn-small" id="redoBtn" onclick="redoAction()" title="Refazer (Ctrl+Y)" disabled>↪ Refazer</button>
+      </div>
+    </div>
+    <div id="projectTitle" style="color: #888; font-weight: 600;">Untitled - Animationbox Web</div>
+    <div style="width: 80px;"></div>
+  </div>
+
+  <!-- ÁREA PRINCIPAL -->
+  <div class="workspace">
+    <!-- PAINEL ESQUERDO: MIX & MATCH -->
+    <div class="assets-panel">
+      <div class="search-box">
+        <input type="text" id="assetSearch" placeholder="Search..." oninput="renderAssetGrid()">
+      </div>
+      <div class="pack-bar">
+        <select id="categoryFilter" onchange="renderAssetGrid()">
+          <option value="all">Fantasy Heroes (Todos)</option>
+          <option value="head">heads</option>
+          <option value="torso">torsos</option>
+          <option value="limb">limbs &amp; weapons</option>
+        </select>
+        <button class="btn-small" onclick="document.getElementById('assetLoader').click()">+ Add</button>
+      </div>
+      <div class="asset-category-title" id="catLabel">all assets</div>
+      <div class="asset-grid" id="assetGrid"></div>
+      <div class="assets-footer">
+        <button class="btn-import" onclick="document.getElementById('assetLoader').click()">+ Import Assets</button>
+      </div>
+    </div>
+
+    <!-- ÁRVORE HIERÁRQUICA (OUTLINE) -->
+    <div class="outline-panel">
+      <div class="panel-header">
+        <span>Outline</span>
+        <span style="cursor:pointer" onclick="toggleBonesVisibility()" title="Mostrar/Ocultar Ossos">👁</span>
+      </div>
+      <div class="tree-container" id="treeContainer"></div>
+      <div class="outline-footer">
+        <button onclick="addChildBone()" title="Adicionar Osso Filho">+</button>
+        <button onclick="deleteSelectedBone()" title="Excluir Osso">🗑</button>
+      </div>
+    </div>
+
+    <!-- PALCO CENTRAL -->
+    <div class="viewport">
+      <div class="viewport-toolbar">
+        <div class="tool-group">
+          <button class="tool-btn" id="modeCreatebone" onclick="setRigMode('createbone')">🦴 Criar Osso (O)</button>
+          <button class="tool-btn" id="modeLinkbone" onclick="setRigMode('linkbone')">🔗 Ligar Osso (K)</button>
+          <button class="tool-btn" id="modeIkpull" onclick="setRigMode('ikpull')">✥ Mover / Puxar Abas (J)</button>
+          <button class="tool-btn active" id="modeRotate" onclick="setTool('rotate')">Girar (R)</button>
+          <button class="tool-btn" id="modeMove" onclick="setTool('move')">Raiz (M)</button>
+          <button class="tool-btn" id="modeLength" onclick="setTool('length')">Esticar (S)</button>
+          <button class="tool-btn" id="modeSprite" onclick="setTool('sprite')">Imagem (I)</button>
+        </div>
+        <div class="tool-group">
+          <button class="tool-btn active" id="axesBtn" onclick="toggleAxesVisibility()" title="Axes Visibility">✛ Axes</button>
+          <button class="tool-btn" id="onionBtn" onclick="toggleOnionSkin()">Onion Skin: OFF</button>
+        </div>
+      </div>
+      <canvas id="stageCanvas"></canvas>
+    </div>
+
+    <!-- INSPETOR DIREITO -->
+    <div class="inspector-panel">
+      <div class="prop-group">
+        <div class="prop-title">Osso Selecionado</div>
+        <div class="prop-row"><label>Nome:</label><span id="inspName" style="color:var(--accent);font-weight:bold">-</span></div>
+        <div class="prop-row"><label>Ângulo (°):</label><input type="number" id="inspAngle" oninput="updateBoneFromInspector()"></div>
+        <div class="prop-row"><label>Comprimento:</label><input type="number" id="inspLength" oninput="updateBoneFromInspector()"></div>
+      </div>
+
+      <div class="prop-group">
+        <div class="prop-title">Sprite Anexado (Imagem)</div>
+        <div class="prop-row"><label>Position X:</label><input type="number" id="inspOffX" oninput="updateBoneFromInspector()"></div>
+        <div class="prop-row"><label>Position Y:</label><input type="number" id="inspOffY" oninput="updateBoneFromInspector()"></div>
+        <div class="prop-row"><label>Rotation (°):</label><input type="number" id="inspSprRot" oninput="updateBoneFromInspector()"></div>
+        <div class="prop-row">
+          <label>Scale X / Y:</label>
+          <div style="display:flex; gap:4px; width:100px;">
+            <input type="number" step="0.05" id="inspScaleX" style="width:48px" oninput="updateBoneFromInspector()">
+            <input type="number" step="0.05" id="inspScaleY" style="width:48px" oninput="updateBoneFromInspector()">
+          </div>
+        </div>
+        <button class="btn-import" style="margin-bottom:4px" onclick="flipSpriteHorizontal()">⇄ Inverter Direção (Flip X)</button>
+        <div class="prop-row"><label>Camada (Z):</label><input type="number" id="inspZ" oninput="updateBoneFromInspector()"></div>
+        <div class="prop-row"><label>Hue / Matiz:</label><input type="range" id="inspHue" min="0" max="360" value="0" style="width:95px" oninput="updateBoneFromInspector()"></div>
+        <div class="prop-row"><label>Brightness:</label><input type="range" id="inspBright" min="50" max="150" value="100" style="width:95px" oninput="updateBoneFromInspector()"></div>
+        <div class="prop-row"><label>Opacity:</label><input type="range" id="inspOpacity" min="0" max="1" step="0.05" value="1" style="width:95px" oninput="updateBoneFromInspector()"></div>
+        <button class="btn-import" style="margin-top:6px" onclick="detachSprite()">Remover Sprite do Osso</button>
+      </div>
+
+      <div class="prop-group">
+        <div class="prop-title">Controle IK &amp; Rigging</div>
+        <label style="display:flex; align-items:center; gap:6px; color:#2ecc71; font-weight:600; margin-bottom:5px; cursor:pointer;">
+          <input type="checkbox" checked onchange="togglePeIk(this.checked)"> 🧲 Puxar IK (Arrastar Mão/Pé)
+        </label>
+        <label style="display:flex; align-items:center; gap:6px; color:#f39c12; font-weight:600; margin-bottom:6px; cursor:pointer;">
+          <input type="checkbox" id="peRigidCheck" onchange="togglePeRigid(this.checked)"> 🧱 Peça Rígida (Sem Dobrar)
+        </label>
+        <div id="peRigStatus" style="font-size:10px; color:#999; background:#181818; padding:5px; border-radius:3px; line-height:1.4;">
+          <b>Puxar IK:</b> Arraste mãos/pés ou alvos <b>🔴</b> para dobrar toda a cadeia.
+        </div>
+      </div>
+
+      <div class="prop-group" style="display:flex; flex-direction:column; flex:1; min-height:170px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span class="prop-title" style="margin:0;">3. Mover Abas</span>
+          <button class="btn-small" style="background:#2e6b3e; color:#fff; font-size:10px; padding:2px 6px;" onclick="generateAbTweenFrames()" title="Gerar quadros intermediários suaves">🎞 Tween</button>
+        </div>
+        <div id="peRigSlidersList" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:5px; max-height:210px;"></div>
+      </div>
+
+      <div class="prop-group">
+        <div class="prop-title">Predefinições Rápidas</div>
+        <button class="btn-import" style="margin-bottom:6px" onclick="loadPreset('human')">Carregar Humano</button>
+        <button class="btn-import" onclick="loadPreset('dog')">Carregar Quadrúpede</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LINHA DO TEMPO (TIMELINE) -->
+  <div class="timeline-panel">
+    <div class="timeline-controls">
+      <div class="tl-left">
+        <span style="color:#888">Animation</span>
+        <select class="tl-select" id="animSelect" onchange="switchAnimation(this.value)">
+          <option value="Idle">Idle (Parado)</option>
+          <option value="Walk">Walk (Andar)</option>
+          <option value="Run">Run (Correr)</option>
+          <option value="Jump">Jump (Pular)</option>
+          <option value="Attack">Attack (Atacar)</option>
+          <option value="Hurt">Hurt (Dano)</option>
+          <option value="Death">Death (Derrota)</option>
+        </select>
+        <button class="btn-small" onclick="createNewAnimation()">+</button>
+        <button class="btn-small" onclick="addKeyframe()">◆ Key</button>
+      </div>
+      <div class="tl-right">
+        <span style="color:#888">Frames</span>
+        <input type="number" class="tl-input" id="totalFramesInput" value="60" onchange="updateTotalFrames(this.value)">
+        <span style="color:#888">FPS</span>
+        <input type="number" class="tl-input" id="fpsInput" value="24" onchange="fps = parseInt(this.value) || 24">
+        <span style="color:#888">Loop</span>
+        <button class="play-btn loop-btn active" id="loopBtn" onclick="toggleLoop()">↻</button>
+        <button class="btn-small" style="background:var(--accent); color:#111;" onclick="openSpritesheetPreview()">⊞ Spritesheet</button>
+      </div>
+    </div>
+    <div class="timeline-track-area">
+      <div class="track-controls-box">
+        <button class="play-btn" id="playBtn" onclick="togglePlay()">▶</button>
+        <button class="play-btn rec-btn" id="autoKeyBtn" onclick="toggleAutoKey()" title="Auto-Keyframe">●</button>
+        <span id="frameCounter" style="font-weight:bold; min-width:24px; text-align:center">0</span>
+      </div>
+      <div class="ruler-wrapper">
+        <canvas class="ruler-canvas" id="rulerCanvas"></canvas>
+      </div>
+      <!-- EDITOR DE CURVAS DE VELOCIDADE (BEZIER) -->
+      <div style="width:190px; border-left:1px solid var(--border); background:#181818; display:flex; align-items:center; padding:4px; gap:6px;">
+        <canvas id="curveCanvas" width="74" height="74" style="border-radius:3px; cursor:pointer;" title="Arraste as alças verde e azul para ajustar a curva"></canvas>
+        <div style="display:flex; flex-direction:column; gap:3px; flex:1;">
+          <span style="color:#888; font-size:10px; font-weight:bold;">CURVA BEZIER</span>
+          <button class="btn-small" style="font-size:10px; padding:2px 4px;" onclick="setCurvePreset('linear')">Linear</button>
+          <button class="btn-small" style="font-size:10px; padding:2px 4px;" onclick="setCurvePreset('easeInOut')">Suave (Ease)</button>
+          <button class="btn-small" style="font-size:10px; padding:2px 4px;" onclick="setCurvePreset('bounce')">Elástico</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- JANELA DE AJUDA (HELP) -->
+  <div id="helpModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.75); z-index:999; align-items:center; justify-content:center;">
+    <div style="background:#222; border:1px solid #444; width:440px; max-width:92%; border-radius:6px; padding:18px; box-shadow:0 10px 30px rgba(0,0,0,0.7);">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #333; padding-bottom:8px; margin-bottom:12px;">
+        <strong style="color:#f39c12; font-size:14px;">Guia Rápido e Atalhos</strong>
+        <button onclick="toggleHelpModal(false)" style="background:#333; border:none; color:#fff; padding:3px 8px; cursor:pointer; border-radius:3px;">✕</button>
+      </div>
+      <div style="line-height:1.7; color:#ccc; font-size:12px;">
+        <p><strong style="color:#f39c12;">Mouse no Palco:</strong> Clique em um osso para selecionar e arraste para girar. Use a <b>Roda do Mouse</b> para zoom e <b>Alt + Arrastar</b> (ou botão do meio) para mover a câmera.</p>
+        <p style="margin-top:6px;"><strong style="color:#f39c12;">Mix &amp; Match:</strong> Selecione um osso (ex: <code>head</code> ou <code>r_hand</code>) e clique em qualquer peça à esquerda ou importe seus próprios PNGs.</p>
+        <hr style="border:0; border-top:1px solid #333; margin:10px 0;">
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+          <div><b>Espaço:</b> Play / Pause</div>
+          <div><b>K:</b> Gravar Keyframe</div>
+          <div><b>R:</b> Rotacionar Osso</div>
+          <div><b>Delete:</b> Apagar Keyframe</div>
+          <div><b>M:</b> Mover Raiz</div>
+          <div><b>Setas ◀ / ▶:</b> Mudar Frame</div>
+          <div><b>S:</b> Esticar Osso</div>
+          <div><b>O / B:</b> Onion Skin / Ossos</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE PRÉ-VISUALIZAÇÃO DA SPRITESHEET EM GRADE -->
+  <div id="sheetPreviewModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.82); z-index:1000; align-items:center; justify-content:center;">
+    <div style="background:#222; border:1px solid #444; width:760px; max-width:95%; max-height:90vh; border-radius:6px; padding:16px; display:flex; flex-direction:column; gap:10px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #333; padding-bottom:8px;">
+        <strong style="color:#f39c12; font-size:14px;">Pré-visualização da Spritesheet (Grade)</strong>
+        <button onclick="closeSpritesheetPreview()" style="background:#333; border:none; color:#fff; padding:4px 10px; cursor:pointer; border-radius:3px;">✕</button>
+      </div>
+
+      <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; background:#181818; padding:8px; border-radius:4px;">
+        <label>Colunas: <input type="number" id="sheetColsInput" value="8" min="1" max="20" class="tl-input" onchange="updateSpritesheetPreview()"></label>
+        <label>Pular Frames: <input type="number" id="sheetStepInput" value="1" min="1" max="10" class="tl-input" onchange="updateSpritesheetPreview()"></label>
+        <label>Tamanho Quadro:
+          <select id="sheetSizeSelect" class="tl-select" onchange="updateSpritesheetPreview()">
+            <option value="128">128x128 px</option>
+            <option value="256" selected>256x256 px</option>
+            <option value="420">420x420 px (Original)</option>
+          </select>
+        </label>
+        <span id="sheetInfoText" style="color:#aaa; font-size:11px; margin-left:auto;"></span>
+      </div>
+
+      <div style="flex:1; overflow:auto; background:#111; border:1px solid #333; display:flex; justify-content:center; align-items:flex-start; padding:10px; min-height:260px;">
+        <canvas id="sheetPreviewCanvas" style="max-width:100%; height:auto; background-image: linear-gradient(45deg, #1b1b1b 25%, transparent 25%), linear-gradient(-45deg, #1b1b1b 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #1b1b1b 75%), linear-gradient(-45deg, transparent 75%, #1b1b1b 75%); background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0;"></canvas>
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button class="btn-small" onclick="closeSpritesheetPreview()">Cancelar</button>
+        <button class="btn-small" style="padding:6px 12px;" onclick="downloadSpritesheetMetadata()">⬇ Só JSON (.json)</button>
+        <button class="btn-small" style="background:var(--accent); color:#111; padding:6px 14px;" onclick="downloadPreviewedSpritesheet(true)">⬇ Baixar PNG + JSON</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="presets.js"></script>
+  <script src="io_animationbox.js"></script>
+  <script src="curves_preview.js"></script>
+  <script src="rig_tools_pe2027.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
