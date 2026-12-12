@@ -3,7 +3,7 @@
 // ==========================================
 function exportAnimatedGIF() {
   const total = animations[currentAnimName].totalFrames;
-  const size = 256;
+  const size = 420; // Mesma área 420x420 da caixa central do palco
   const delayCs = Math.max(2, Math.round(100 / fps));
 
   const framesRGBA = [];
@@ -56,14 +56,15 @@ function encodeGIF89a(frames, width, height, delayCs) {
     writeU16(width); writeU16(height);
     out.push(0x00);
 
+    // Mapeia RGBA para índices da paleta (Índice 0 = Transparente, Índice 1 = Preto #000000)
     const indices = new Uint8Array(width * height);
     for (let i = 0, p = 0; i < rgba.length; i += 4, p++) {
       if (rgba[i + 3] < 128) {
         indices[p] = 0;
       } else {
-        const r = Math.round(rgba[i] / 51);
-        const g = Math.round(rgba[i + 1] / 51);
-        const b = Math.round(rgba[i + 2] / 51);
+        const r = Math.min(5, Math.max(0, Math.round(rgba[i] / 51)));
+        const g = Math.min(5, Math.max(0, Math.round(rgba[i + 1] / 51)));
+        const b = Math.min(5, Math.max(0, Math.round(rgba[i + 2] / 51)));
         indices[p] = 1 + r * 36 + g * 6 + b;
       }
     }

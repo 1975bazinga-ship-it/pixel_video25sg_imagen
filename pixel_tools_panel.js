@@ -23,7 +23,7 @@ let pxCustomFontName = 'monospace';
 
 // Gradiente Multi-Pontos
 let pxGradStops = [
-  { id: 1, pos: 0, color: '#000000' },
+  { id: 1, pos: 0, color: '#ffffff' },
   { id: 2, pos: 0.42, color: '#ff00ff' },
   { id: 3, pos: 1, color: '#1e66f5' }
 ];
@@ -170,21 +170,23 @@ window.addEventListener('mousemove', e => {
 window.addEventListener('mouseup', () => { pxDragStopId = null; });
 
 function samplePxGradient(t) {
+  const clampedT = Math.max(0, Math.min(1, Number(t) || 0));
   const sorted = [...pxGradStops].sort((a, b) => a.pos - b.pos);
-  if (t <= sorted[0].pos) return sorted[0].color;
-  if (t >= sorted[sorted.length - 1].pos) return sorted[sorted.length - 1].color;
+  if (clampedT <= sorted[0].pos) return sorted[0].color;
+  if (clampedT >= sorted[sorted.length - 1].pos) return sorted[sorted.length - 1].color;
+
   for (let i = 0; i < sorted.length - 1; i++) {
-    if (t >= sorted[i].pos && t <= sorted[i + 1].pos) {
-      const lt = (t - sorted[i].pos) / Math.max(0.001, sorted[i + 1].pos - sorted[i].pos);
-      const a = parseInt(sorted[i].color.slice(1), 16);
-      const b = parseInt(sorted[i + 1].color.slice(1), 16);
-      const r = Math.round(((a >> 16) & 255) + (((b >> 16) & 255) - ((a >> 16) & 255)) * lt);
-      const g = Math.round(((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * lt);
-      const bl = Math.round((a & 255) + ((b & 255) - (a & 255)) * lt);
-      return '#' + ((1 << 24) + (r << 16) + (g << 8) + bl).toString(16).slice(1);
+    if (clampedT >= sorted[i].pos && clampedT <= sorted[i + 1].pos) {
+      const lt = (clampedT - sorted[i].pos) / Math.max(0.0001, sorted[i + 1].pos - sorted[i].pos);
+      const a = parseInt(sorted[i].color.replace('#', ''), 16);
+      const b = parseInt(sorted[i + 1].color.replace('#', ''), 16);
+      const r = Math.max(0, Math.min(255, Math.round(((a >> 16) & 255) + (((b >> 16) & 255) - ((a >> 16) & 255)) * lt)));
+      const g = Math.max(0, Math.min(255, Math.round(((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * lt)));
+      const bl = Math.max(0, Math.min(255, Math.round((a & 255) + ((b & 255) - (a & 255)) * lt)));
+      return '#' + ((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1);
     }
   }
-  return sorted[0].color;
+  return sorted[sorted.length - 1].color;
 }
 // --- CANVAS DO OSSO & CONVERSÃO DE COORDENADAS ---
 function ensureBoneHasEditableCanvas() {
