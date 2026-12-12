@@ -327,26 +327,53 @@
     </div>
   </div>
 
-  <!-- JANELA DE AJUDA (HELP) -->
-  <div id="helpModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.75); z-index:999; align-items:center; justify-content:center;">
-    <div style="background:#222; border:1px solid #444; width:440px; max-width:92%; border-radius:6px; padding:18px; box-shadow:0 10px 30px rgba(0,0,0,0.7);">
+  <!-- JANELA DE AJUDA (HELP) ATUALIZADA -->
+  <div id="helpModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.78); z-index:999; align-items:center; justify-content:center;">
+    <div style="background:#222; border:1px solid #444; width:560px; max-width:94%; max-height:88vh; overflow-y:auto; border-radius:6px; padding:18px; box-shadow:0 10px 30px rgba(0,0,0,0.75);">
       <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #333; padding-bottom:8px; margin-bottom:12px;">
-        <strong style="color:#f39c12; font-size:14px;">Guia Rápido e Atalhos</strong>
-        <button onclick="toggleHelpModal(false)" style="background:#333; border:none; color:#fff; padding:3px 8px; cursor:pointer; border-radius:3px;">✕</button>
+        <strong style="color:#f39c12; font-size:15px;">Guia Completo &amp; Atalhos — Animationbox Studio</strong>
+        <button onclick="toggleHelpModal(false)" style="background:#333; border:none; color:#fff; padding:4px 10px; cursor:pointer; border-radius:3px;">✕</button>
       </div>
-      <div style="line-height:1.7; color:#ccc; font-size:12px;">
-        <p><strong style="color:#f39c12;">Mouse no Palco:</strong> Clique em um osso para selecionar e arraste para girar. Use a <b>Roda do Mouse</b> para zoom e <b>Alt + Arrastar</b> (ou botão do meio) para mover a câmera.</p>
-        <p style="margin-top:6px;"><strong style="color:#f39c12;">Mix &amp; Match:</strong> Selecione um osso (ex: <code>head</code> ou <code>r_hand</code>) e clique em qualquer peça à esquerda ou importe seus próprios PNGs.</p>
-        <hr style="border:0; border-top:1px solid #333; margin:10px 0;">
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+
+      <div style="line-height:1.6; color:#ccc; font-size:12px; display:flex; flex-direction:column; gap:10px;">
+        <div>
+          <strong style="color:#f39c12;">1. Esqueleto, IK &amp; Skinning:</strong>
+          <ul style="margin-left:16px; margin-top:3px;">
+            <li><b>Criar Osso (O):</b> Arraste no palco para puxar um osso filho (<b>Ctrl+Arrastar</b> cria raiz).</li>
+            <li><b>Ligar Osso (K):</b> Clique no osso filho e depois no novo osso pai.</li>
+            <li><b>Mover / Puxar Abas (J):</b> Com <b>🧲 Puxar IK</b> ativo, arraste mãos, pés ou alvos <b>🔴</b> para dobrar toda a cadeia. Use <b>3. Mover Abas</b> e <b>🎞 Tween</b> à direita para ajustes finos.</li>
+            <li><b>🧱 Peça Rígida &amp; Raio Skinning:</b> Desmarcado, o desenho dobra de forma elástica dentro do raio verde; marcado, mantém a peça sólida.</li>
+          </ul>
+        </div>
+
+        <div>
+          <strong style="color:#f39c12;">2. Desenhar no Osso (P) &amp; Formas Articuladas:</strong>
+          <ul style="margin-left:16px; margin-top:3px;">
+            <li><b>Pintura Vinculada:</b> Selecione um osso e clique em <b>🎨 Desenhar no Osso</b> para pintar sem mover o esqueleto.</li>
+            <li><b>Alças Verdes e Azuis (Linha / Retâng. / Círculo):</b> Arraste os <b>quadrados verdes</b> para esticar; arraste as <b>bolinhas azuis</b> para envergar (<b>Alt+Arrastar</b> cria nova quina); <b>Shift+Arrastar</b> no centro move só o recheio; <b>Enter</b> ou <b>✅ Fixar</b> grava no osso.</li>
+            <li><b>Editar Imagem (I):</b> Arraste os cantos da caixa azul para escalar ou inverter direção (Flip X); segure <b>Shift+Arrastar</b> para girar o sprite.</li>
+          </ul>
+        </div>
+
+        <div>
+          <strong style="color:#f39c12;">3. Pacotes &amp; Exportação (Buildbox / Jogos):</strong>
+          <ul style="margin-left:16px; margin-top:3px;">
+            <li><b>📦 Carregar Pacote (.zip):</b> Importa esqueletos e todas as animações oficiais (<code>humano.zip</code>, <code>animais.zip</code>) ou arquivos individuais em <b>File -&gt; Importar Animação AB (.json)</b>.</li>
+            <li><b>Exportar:</b> Use <b>🎞 GIF</b> para GIF transparente animado, ou <b>⊞ Spritesheet</b> para visualizar a grade e baixar o <b>PNG + JSON</b> de coordenadas.</li>
+          </ul>
+        </div>
+
+        <hr style="border:0; border-top:1px solid #333; margin:2px 0;">
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:5px; background:#181818; padding:8px; border-radius:4px;">
           <div><b>Espaço:</b> Play / Pause</div>
-          <div><b>K:</b> Gravar Keyframe</div>
-          <div><b>R:</b> Rotacionar Osso</div>
-          <div><b>Delete:</b> Apagar Keyframe</div>
-          <div><b>M:</b> Mover Raiz</div>
+          <div><b>Ctrl+Z / Ctrl+Y:</b> Desfazer / Refazer</div>
+          <div><b>R / M / S:</b> Girar / Raiz / Esticar Osso</div>
+          <div><b>O / K / J:</b> Criar / Ligar / Puxar IK</div>
+          <div><b>P / I:</b> Desenhar / Editar Imagem</div>
+          <div><b>Enter:</b> Fixar Forma / Seleção</div>
           <div><b>Setas ◀ / ▶:</b> Mudar Frame</div>
-          <div><b>S:</b> Esticar Osso</div>
-          <div><b>O / B:</b> Onion Skin / Ossos</div>
+          <div><b>Roda Mouse / Alt+Arrastar:</b> Zoom / Câmera</div>
         </div>
       </div>
     </div>
