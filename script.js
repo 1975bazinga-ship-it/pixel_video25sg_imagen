@@ -861,12 +861,23 @@ function renderFrameToOffscreen(frameIdx, size = 420) {
   const pose = getInterpolatedPose(frameIdx);
   const tempBones = bones.map(b => ({ ...b, ...(pose[b.id] || {}) }));
   const world = computeWorldTransforms(tempBones);
+  const restWorld = (typeof buildRestPoseWorld === 'function') ? buildRestPoseWorld() : null;
+
   oCtx.save();
   oCtx.translate(size / 2, size / 2);
-  const sorted = [...tempBones].filter(b => b.sprite && b.sprite.img).sort((a, b) => (a.sprite.zIndex || 0) - (b.sprite.zIndex || 0));
+  const sorted = [...tempBones].filter(b => b.sprite && (b.sprite._editCanvas || b.sprite.img)).sort((a, b) => (a.sprite.zIndex || 0) - (b.sprite.zIndex || 0));
   sorted.forEach(b => {
+    const isRigid = (typeof peRigidBones !== 'undefined') && peRigidBones.has(b.id);
+    const useElastic = !isRigid && (typeof skinningDeformEnabled !== 'undefined' && skinningDeformEnabled)
+      && typeof renderElasticSprite === 'function' && restWorld;
+
+    if (useElastic && renderElasticSprite(oCtx, b, world, restWorld, false)) {
+      return;
+    }
+
     const wt = world[b.id];
     const sp = b.sprite;
+    const drawable = sp._editCanvas || sp.img;
     oCtx.save();
     oCtx.globalAlpha = sp.opacity ?? 1;
     oCtx.filter = `hue-rotate(${sp.hue || 0}deg) brightness(${sp.brightness || 100}%)`;
@@ -874,11 +885,11 @@ function renderFrameToOffscreen(frameIdx, size = 420) {
     oCtx.rotate(((wt.worldAngle + (sp.rot || 0)) * Math.PI) / 180);
     const sx = sp.scaleX ?? (sp.scale || 1);
     const sy = sp.scaleY ?? (sp.scale || 1);
-    const iw = sp.img.width * Math.abs(sx);
-    const ih = sp.img.height * Math.abs(sy);
+    const iw = drawable.width * Math.abs(sx);
+    const ih = drawable.height * Math.abs(sy);
     oCtx.translate(sp.offX || 0, sp.offY || 0);
     oCtx.scale(sx < 0 ? -1 : 1, sy < 0 ? -1 : 1);
-    oCtx.drawImage(sp.img, -iw / 2, -ih / 2, iw, ih);
+    oCtx.drawImage(drawable, -iw / 2, -ih / 2, iw, ih);
     oCtx.restore();
   });
   if (sorted.length === 0) {
