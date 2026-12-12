@@ -114,6 +114,10 @@ function detachSprite() {
 
 // 2. PRESETS DE ESQUELETO
 function loadPreset(type) {
+  if (type && type.startsWith('zip_')) {
+    applyLoadedZipSet(type.replace('zip_', ''));
+    return;
+  }
   bones = [];
   if (type === 'human') {
     bones = [
@@ -141,21 +145,65 @@ function loadPreset(type) {
       addKeyframeAt(0);
     }
     switchAnimation(currentAnimName);
-  } else {
+  } else if (type === 'bird') {
     bones = [
-      { id: 'root', name: 'Root', parentId: null, x: 0, y: 40, angle: 0, length: 0, sprite: null },
-      { id: 'spine1', name: 'spine_back', parentId: 'root', x: 0, y: 0, angle: 180, length: 45, sprite: null },
-      { id: 'spine2', name: 'spine_front', parentId: 'root', x: 0, y: 0, angle: 0, length: 45, sprite: null },
-      { id: 'neck', name: 'neck', parentId: 'spine2', x: 0, y: 0, angle: -45, length: 30, sprite: null },
-      { id: 'head', name: 'head', parentId: 'neck', x: 0, y: 0, angle: 45, length: 32, sprite: null },
-      { id: 'tail', name: 'tail', parentId: 'spine1', x: 0, y: 0, angle: 40, length: 38, sprite: null },
-      { id: 'fl_leg', name: 'front_l_leg', parentId: 'spine2', x: 0, y: 0, angle: 95, length: 48, sprite: null },
-      { id: 'fr_leg', name: 'front_r_leg', parentId: 'spine2', x: 0, y: 0, angle: 80, length: 48, sprite: null },
-      { id: 'bl_leg', name: 'back_l_leg', parentId: 'spine1', x: 0, y: 0, angle: -85, length: 48, sprite: null },
-      { id: 'br_leg', name: 'back_r_leg', parentId: 'spine1', x: 0, y: 0, angle: -100, length: 48, sprite: null }
+      { id: 'root', name: 'Root', parentId: null, x: 0, y: 20, angle: 0, length: 0, sprite: null },
+      { id: 'body', name: 'm_body', parentId: 'root', x: 0, y: 0, angle: -15, length: 42, sprite: null },
+      { id: 'head', name: 'head', parentId: 'body', x: 0, y: 0, angle: 15, length: 28, sprite: null },
+      { id: 'beak', name: 'beak', parentId: 'head', x: 0, y: 0, angle: 10, length: 18, sprite: null },
+      { id: 'tail', name: 'tail', parentId: 'root', x: 0, y: 0, angle: 165, length: 36, sprite: null },
+      { id: 'l_wing1', name: 'l_wing_inner', parentId: 'body', x: 0, y: 0, angle: -110, length: 44, sprite: null },
+      { id: 'l_wing2', name: 'l_wing_tip', parentId: 'l_wing1', x: 0, y: 0, angle: -25, length: 40, sprite: null },
+      { id: 'r_wing1', name: 'r_wing_inner', parentId: 'body', x: 0, y: 0, angle: -75, length: 44, sprite: null },
+      { id: 'r_wing2', name: 'r_wing_tip', parentId: 'r_wing1', x: 0, y: 0, angle: -20, length: 40, sprite: null }
     ];
-    animations['Idle'] = { totalFrames: 60, keyframes: {} };
+    animations['Idle'] = { totalFrames: 24, keyframes: {} };
     addKeyframeAt(0);
+    const flap = capturePoseSnapshot();
+    flap['root'].y = 8; flap['l_wing1'].angle = 75; flap['l_wing2'].angle = 35;
+    flap['r_wing1'].angle = 95; flap['r_wing2'].angle = 30;
+    animations['Idle'].keyframes[12] = flap;
+    animations['Idle'].keyframes[24] = JSON.parse(JSON.stringify(animations['Idle'].keyframes[0]));
+  } else if (type === 'slime') {
+    bones = [
+      { id: 'root', name: 'Root', parentId: null, x: 0, y: 90, angle: 0, length: 0, sprite: null },
+      { id: 'base', name: 'm_base', parentId: 'root', x: 0, y: 0, angle: -90, length: 35, sprite: null },
+      { id: 'top', name: 'm_top', parentId: 'base', x: 0, y: 0, angle: 0, length: 35, sprite: null },
+      { id: 'l_ear', name: 'l_tentacle', parentId: 'top', x: 0, y: 0, angle: -40, length: 24, sprite: null },
+      { id: 'r_ear', name: 'r_tentacle', parentId: 'top', x: 0, y: 0, angle: 40, length: 24, sprite: null }
+    ];
+    animations['Idle'] = { totalFrames: 30, keyframes: {} };
+    addKeyframeAt(0);
+    const squish = capturePoseSnapshot();
+    squish['base'].length = 22; squish['top'].length = 22; squish['top'].angle = 8;
+    animations['Idle'].keyframes[15] = squish;
+    animations['Idle'].keyframes[30] = JSON.parse(JSON.stringify(animations['Idle'].keyframes[0]));
+  } else {
+    const isCat = type === 'cat';
+    bones = [
+      { id: 'root', name: 'Root', parentId: null, x: 0, y: 35, angle: 0, length: 0, sprite: null },
+      { id: 'spine1', name: 'spine_back', parentId: 'root', x: 0, y: 0, angle: 180, length: isCat ? 48 : 44, sprite: null },
+      { id: 'spine2', name: 'spine_front', parentId: 'root', x: 0, y: 0, angle: 0, length: isCat ? 48 : 44, sprite: null },
+      { id: 'neck', name: 'neck', parentId: 'spine2', x: 0, y: 0, angle: -50, length: 28, sprite: null },
+      { id: 'head', name: 'head', parentId: 'neck', x: 0, y: 0, angle: 50, length: 30, sprite: null },
+      { id: 'ear', name: 'ear', parentId: 'head', x: 0, y: 0, angle: isCat ? -75 : 110, length: 16, sprite: null },
+      { id: 'tail1', name: 'tail_base', parentId: 'spine1', x: 0, y: 0, angle: isCat ? 55 : 40, length: 26, sprite: null },
+      { id: 'tail2', name: 'tail_tip', parentId: 'tail1', x: 0, y: 0, angle: isCat ? -25 : 15, length: 26, sprite: null },
+      { id: 'fl_u', name: 'fl_upper', parentId: 'spine2', x: 0, y: 0, angle: 95, length: 30, sprite: null },
+      { id: 'fl_l', name: 'fl_lower', parentId: 'fl_u', x: 0, y: 0, angle: -5, length: 28, sprite: null },
+      { id: 'fr_u', name: 'fr_upper', parentId: 'spine2', x: 0, y: 0, angle: 80, length: 30, sprite: null },
+      { id: 'fr_l', name: 'fr_lower', parentId: 'fr_u', x: 0, y: 0, angle: -5, length: 28, sprite: null },
+      { id: 'bl_u', name: 'bl_upper', parentId: 'spine1', x: 0, y: 0, angle: -75, length: 32, sprite: null },
+      { id: 'bl_l', name: 'bl_lower', parentId: 'bl_u', x: 0, y: 0, angle: -25, length: 30, sprite: null },
+      { id: 'br_u', name: 'br_upper', parentId: 'spine1', x: 0, y: 0, angle: -95, length: 32, sprite: null },
+      { id: 'br_l', name: 'br_lower', parentId: 'br_u', x: 0, y: 0, angle: -20, length: 30, sprite: null }
+    ];
+    animations['Idle'] = { totalFrames: 40, keyframes: {} };
+    addKeyframeAt(0);
+    const wag = capturePoseSnapshot();
+    wag['tail1'].angle += 20; wag['tail2'].angle += 25; wag['head'].angle -= 4;
+    animations['Idle'].keyframes[20] = wag;
+    animations['Idle'].keyframes[40] = JSON.parse(JSON.stringify(animations['Idle'].keyframes[0]));
   }
   selectedBoneId = bones[2] ? bones[2].id : bones[0].id;
   renderOutline(); updateInspector(); drawStage(); drawRuler();

@@ -196,7 +196,8 @@ window.addEventListener('keydown', e => {
   const key = e.key.toLowerCase();
     if (e.ctrlKey && key === 'z') { e.preventDefault(); undoAction(); return; }
   if (e.ctrlKey && key === 'y') { e.preventDefault(); redoAction(); return; }
-
+  if (e.key === 'Enter' && typeof commitPxFloating === 'function') { commitPxFloating(); return; }
+  
   if (e.key === 'Escape') toggleHelpModal(false);
   else if (key === 'h') toggleHelpModal();
   else if (e.code === 'Space') { e.preventDefault(); togglePlay(); }

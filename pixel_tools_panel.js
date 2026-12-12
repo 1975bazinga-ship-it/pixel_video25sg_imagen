@@ -430,7 +430,13 @@ function handlePixelToolDown(pt, e) {
   pxStartPt = pos;
 
   if (['pen', 'eraser', 'dissolve', 'shade'].includes(pxTool)) {
-    applyPxBrush(pCtx, pos.x, pos.y, e.altKey);
+    const steps = Math.max(1, Math.hypot(pos.x - pxStartPt.x, pos.y - pxStartPt.y));
+    for (let s = 0; s <= steps; s++) {
+      const ix = Math.round(pxStartPt.x + ((pos.x - pxStartPt.x) * s) / steps);
+      const iy = Math.round(pxStartPt.y + ((pos.y - pxStartPt.y) * s) / steps);
+      applyPxBrush(pCtx, ix, iy, e.altKey);
+    }
+    pxStartPt = pos;
     syncEditCanvasToSprite(bone, false);
   } else if (pxTool === 'fill') {
     floodFillCanvas(pCtx, pos.x, pos.y);

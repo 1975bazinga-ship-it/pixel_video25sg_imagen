@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Animationbox Studio - HTML5 Clone</title>
+  <script src="jszip.min.js"></script>
+  <script src="gif.js"></script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -261,9 +263,16 @@
       </div>
 
       <div class="prop-group">
-        <div class="prop-title">Predefinições Rápidas</div>
-        <button class="btn-import" style="margin-bottom:6px" onclick="loadPreset('human')">Carregar Humano</button>
-        <button class="btn-import" onclick="loadPreset('dog')">Carregar Quadrúpede</button>
+        <div class="prop-title">Esqueletos &amp; Pacotes AB</div>
+        <select id="presetSkeletonSelect" class="tl-select" style="width:100%; margin-bottom:6px;" onchange="loadPreset(this.value)">
+          <option value="human">🧍 Humano (Esqueleto Oficial AB)</option>
+          <option value="dog">🐕 Animal: Cão / Quadrúpede (Set 7)</option>
+          <option value="cat">🐆 Animal: Felino / Ágil (Set 8)</option>
+          <option value="bird">🦅 Animal: Pássaro / Voador (Set 5)</option>
+          <option value="slime">🟢 Criatura: Slime / Bolha (Set 9)</option>
+        </select>
+        <input type="file" id="abPackZipLoader" accept=".zip" style="display:none" onchange="importAnimationboxPackZip(event)">
+        <button class="btn-import" style="background:#2b3a4a; border-color:#4aa3df;" onclick="document.getElementById('abPackZipLoader').click()">📦 Carregar Pacote (.zip)</button>
       </div>
     </div>
   </div>
@@ -292,6 +301,7 @@
         <input type="number" class="tl-input" id="fpsInput" value="24" onchange="fps = parseInt(this.value) || 24">
         <span style="color:#888">Loop</span>
         <button class="play-btn loop-btn active" id="loopBtn" onclick="toggleLoop()">↻</button>
+        <button class="btn-small" style="background:#2ecc71; color:#111;" onclick="exportAnimatedGIF()">🎞 GIF</button>
         <button class="btn-small" style="background:var(--accent); color:#111;" onclick="openSpritesheetPreview()">⊞ Spritesheet</button>
       </div>
     </div>
@@ -380,6 +390,7 @@
   <script src="curves_preview.js"></script>
   <script src="rig_tools_pe2027.js"></script>
   <script src="pixel_tools_panel.js"></script>
+  <script src="gif_and_packs.js"></script>
   <script src="script.js"></script>
 </body>
 </html>
