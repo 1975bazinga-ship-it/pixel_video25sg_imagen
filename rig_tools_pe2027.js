@@ -6,15 +6,16 @@ let peRigidBones = new Set();
 let peIkTargets = new Set(['l_hand', 'r_hand', 'l_foot', 'r_foot']);
 let pendingLinkChildId = null;
 let creatingBoneState = null;
-let boneSkinRadiusMap = {}; // Guarda o raio de influência (5 a 100) por osso
-let showSkinRadiusCircle = false;
+let boneSkinRadiusMap = {}; // Guarda o raio de influência (5 a 120) por osso
+let boneSkinOffsetMap = {}; // Guarda o deslocamento { x, y } do centro do círculo verde
+let showSkinRadiusCircle = true;
 let skinningDeformEnabled = true;
 
 function toggleSkinRadiusVisibility(checked) {
   skinningDeformEnabled = checked;
   const box = document.getElementById('skinRadiusSliderBox');
   const lbl = document.getElementById('boneSkinRadiusLabel');
-  if (box) box.style.display = checked ? 'block' : 'none';
+  if (box) box.style.display = checked ? 'flex' : 'none';
   if (lbl) lbl.style.opacity = checked ? '1' : '0.35';
   showSkinRadiusCircle = checked;
   drawStage();
@@ -22,12 +23,27 @@ function toggleSkinRadiusVisibility(checked) {
 
 function updateBoneSkinRadius(val) {
   const lbl = document.getElementById('boneSkinRadiusLabel');
-  if (lbl) lbl.innerText = val >= 100 ? '100% (Tudo)' : val + 'px';
+  if (lbl) lbl.innerText = val >= 120 ? '100% (Tudo)' : val + 'px';
   if (selectedBoneId) {
     boneSkinRadiusMap[selectedBoneId] = val;
     showSkinRadiusCircle = true;
     drawStage();
   }
+}
+
+function nudgeSkinRadiusOffset(dx, dy) {
+  if (!selectedBoneId) return;
+  if (!boneSkinOffsetMap[selectedBoneId]) boneSkinOffsetMap[selectedBoneId] = { x: 0, y: 0 };
+  boneSkinOffsetMap[selectedBoneId].x += dx;
+  boneSkinOffsetMap[selectedBoneId].y += dy;
+  showSkinRadiusCircle = true;
+  drawStage();
+}
+
+function resetSkinRadiusOffset() {
+  if (!selectedBoneId) return;
+  boneSkinOffsetMap[selectedBoneId] = { x: 0, y: 0 };
+  drawStage();
 }
 
 // ==========================================
@@ -43,24 +59,150 @@ function buildRestPoseWorld() {
 
 function renderElasticSprite(targetCtx, bone, world, restWorld, isGhost) {
   const sp = bone.sprite;
-  const img = sp.img;
-  if (!img || !img.complete || img.width === 0) return false;
+  const drawable = sp._editCanvas || sp.img;
+  if (!drawable || drawable.width === 0) return false;
 
   const sx = sp.scaleX ?? (sp.scale || 1);
   const sy = sp.scaleY ?? (sp.scale || 1);
-  const iw = img.width * Math.abs(sx);
-  const ih = img.height * Math.abs(sy);
+  const iw = drawable.width * Math.abs(sx);
+  const ih = drawable.height * Math.abs(sy);
 
-  // Coleta o osso atual e seus filhos imediatos para calcular a dobra elástica
-  const chainBones = bones.filter(b => b.id === bone.id || b.parentId === bone.id);
+  // Inclui o osso pai (pescoço/ombro), o próprio osso e seus filhos para dobrar pontas como a cabeça
+  const parentBone = bones.find(b => b.id === bone.parentId && b.id !== 'root');
+  const childBones = bones.filter(b => b.parentId === bone.id);
+  const chainBones = [parentBone, bone, ...childBones].filter(Boolean);
   if (chainBones.length < 2) return false;
 
   const restWt = restWorld[bone.id];
   const curWt = world[bone.id];
   if (!restWt || !curWt) return false;
 
-  // Cria buffer offscreen reduzido para alta velocidade (60 FPS)
-  const bufSize = 180;
+  const bufSize = 320;
+  const half = bufSize / 2;
+  const off = document.createElement('canvas');
+  off.width = bufSize;
+  off.height = bufSize;
+  const oCtx = off.getContext('2d');
+
+  // Desenha o sprite na posição de repouso (Rest Pose)
+  oCtx.save();
+  oCtx.translate(half, half);
+  oCtx.rotate(((restWt.worldAngle + (sp.rot || 0)) * Math.PI) / 180);
+  oCtx.translate(sp.offX || 0, sp.offY || 0);
+  oCtx.scale(sx < 0 ? -1 : 1, sy < 0 ? -1 : 1);
+  oCtx.drawImage(drawable, -iw / 2, -ih / 2, iw, ih);
+  oCtx.restore();
+
+  const srcData = oCtx.getImageData(0, 0, bufSize, bufSize).data;
+  const outImg = oCtx.createImageData(bufSize, bufSize);
+  const dstData = outImg.data;
+
+  const maxR = boneSkinRadiusMap[bone.id] ?? 100;
+  const radOff = boneSkinOffsetMap[bone.id] || { x: 0, y: 0 };
+
+  const segs = chainBones.map(cb => {
+    const rw = restWorld[cb.id];
+    const cw = world[cb.id];
+    const dAng = ((cw.worldAngle - rw.worldAngle) * Math.PI) / 180;
+    return {
+      isMain: cb.id === bone.id,
+      ax: rw.startX - restWt.startX,
+      ay: rw.startY - restWt.startY,
+      bx: rw.endX - restWt.startX,
+      by: rw.endY - restWt.startY,
+      hasLen: cb.length > 0,
+      curX: cw.startX - curWt.startX,
+      curY: cw.startY - curWt.startY,
+      cos: Math.cos(dAng),
+      sin: Math.sin(dAng)
+    };
+  });
+
+  const mainSeg = segs.find(s => s.isMain) || segs[0];
+
+  const distToSeg = (px, py, s) => {
+    if (!s.hasLen) return Math.hypot(px - s.ax, py - s.ay);
+    const vx = s.bx - s.ax, vy = s.by - s.ay;
+    const l2 = vx * vx + vy * vy || 1;
+    const t = Math.max(0, Math.min(1, ((px - s.ax) * vx + (py - s.ay) * vy) / l2));
+    return Math.hypot(px - (s.ax + t * vx), py - (s.ay + t * vy));
+  };
+
+  for (let y = 0; y < bufSize; y++) {
+    const py = y - half;
+    for (let x = 0; x < bufSize; x++) {
+      const idx = (y * bufSize + x) * 4;
+      const alpha = srcData[idx + 3];
+      if (alpha === 0) continue;
+
+      const px = x - half;
+      // Distância do pixel até o centro deslocável do Raio Skinning
+      const distFromCircle = Math.hypot(px - radOff.x, py - radOff.y);
+
+      let minDist = Infinity;
+      const dists = new Array(segs.length);
+      for (let i = 0; i < segs.length; i++) {
+        const d = distToSeg(px, py, segs[i]);
+        dists[i] = d;
+        if (d < minDist) minDist = d;
+      }
+
+      // 1. Transformação Rígida (acompanha o osso principal 100% dentro do círculo verde)
+      const rdx = px - mainSeg.ax, rdy = py - mainSeg.ay;
+      const rigidX = mainSeg.curX + rdx * mainSeg.cos - rdy * mainSeg.sin;
+      const rigidY = mainSeg.curY + rdx * mainSeg.sin + rdy * mainSeg.cos;
+
+      // 2. Transformação Elástica (mistura com o osso pai/filhos fora do círculo verde)
+      let totalW = 0, ox = 0, oy = 0;
+      for (let i = 0; i < segs.length; i++) {
+        const s = segs[i];
+        const w = Math.exp(-(dists[i] - minDist) * 0.08);
+        const dx = px - s.ax, dy = py - s.ay;
+        totalW += w;
+        ox += (s.curX + dx * s.cos - dy * s.sin) * w;
+        oy += (s.curY + dx * s.sin + dy * s.cos) * w;
+      }
+      const bendX = totalW > 0 ? ox / totalW : rigidX;
+      const bendY = totalW > 0 ? oy / totalW : rigidY;
+
+      // Dentro do Raio Skinning = firme; Fora do Raio Skinning = dobra e estica elasticamente
+      let blend = 0;
+      if (maxR < 120 && distFromCircle > maxR * 0.45) {
+        blend = Math.min(1, (distFromCircle - maxR * 0.45) / Math.max(12, maxR * 0.75));
+      }
+
+      const fx = rigidX + (bendX - rigidX) * blend;
+      const fy = rigidY + (bendY - rigidY) * blend;
+
+      const tx = Math.round(fx + half);
+      const ty = Math.round(fy + half);
+      if (tx >= 0 && tx < bufSize && ty >= 0 && ty < bufSize) {
+        const dIdx = (ty * bufSize + tx) * 4;
+        dstData[dIdx] = srcData[idx];
+        dstData[dIdx + 1] = srcData[idx + 1];
+        dstData[dIdx + 2] = srcData[idx + 2];
+        dstData[dIdx + 3] = alpha;
+        if (tx + 1 < bufSize && dstData[dIdx + 7] === 0) {
+          dstData[dIdx + 4] = srcData[idx];
+          dstData[dIdx + 5] = srcData[idx + 1];
+          dstData[dIdx + 6] = srcData[idx + 2];
+          dstData[dIdx + 7] = alpha;
+        }
+      }
+    }
+  }
+
+  oCtx.putImageData(outImg, 0, 0);
+
+  targetCtx.save();
+  targetCtx.globalAlpha = isGhost ? 0.25 : (sp.opacity ?? 1);
+  targetCtx.filter = `hue-rotate(${sp.hue || 0}deg) brightness(${sp.brightness || 100}%)`;
+  targetCtx.drawImage(off, curWt.startX - half, curWt.startY - half);
+  targetCtx.restore();
+  return true;
+}
+
+function syncSkinRadiusSlider() {
   const half = bufSize / 2;
   const off = document.createElement('canvas');
   off.width = bufSize;
@@ -180,12 +322,17 @@ function syncSkinRadiusSlider() {
   if (!sld || !lbl) return;
   const val = (selectedBoneId && boneSkinRadiusMap[selectedBoneId] !== undefined)
     ? boneSkinRadiusMap[selectedBoneId]
-    : 100;
+    : 55;
   sld.value = val;
-  lbl.innerText = val >= 100 ? '100% (Tudo)' : val + 'px';
+  lbl.innerText = val >= 120 ? '100% (Tudo)' : val + 'px';
 }
 
 function setRigMode(mode) {
+  if (typeof pxTool !== 'undefined' && pxTool !== null) {
+    if (typeof commitPxFloating === 'function') commitPxFloating();
+    pxTool = null;
+    document.querySelectorAll('.px-tool-btn').forEach(b => b.classList.remove('active'));
+  }
   pendingLinkChildId = null;
   setTool(mode);
   updateRigStatusBanner();
@@ -329,6 +476,27 @@ function handlePe2027MouseDown(pt, e) {
     return true;
   }
 
+  // Ferramenta: MOVER / PUXAR ABAS (J) -> seleciona a junta mais próxima e ativa o arraste IK
+  if (currentTool === 'ikpull') {
+    let closest = null;
+    let minDist = 22 / viewZoom;
+    bones.forEach(b => {
+      const wt = world[b.id];
+      const d = Math.hypot(pt.x - wt.startX, pt.y - wt.startY);
+      if (d < minDist) { minDist = d; closest = b; }
+    });
+    if (closest) {
+      selectedBoneId = closest.id;
+      isDragging = true;
+      dragStart = pt;
+      initialBoneState = { ...closest, world: { ...world[closest.id] } };
+      renderOutline();
+      updateInspector();
+      drawStage();
+      return true;
+    }
+  }
+
   return false;
 }
 
@@ -384,20 +552,22 @@ function handlePe2027MouseUp() {
 // 3. DESENHO DOS ALVOS IK VERMELHOS (🔴) SOBRE O ESQUELETO
 function drawPe2027IkMarkers(ctx, world) {
   if (showSkinRadiusCircle && selectedBoneId && world[selectedBoneId]) {
-    const radVal = boneSkinRadiusMap[selectedBoneId] ?? 100;
-    if (radVal < 100) {
-      const sw = world[selectedBoneId];
-      ctx.save();
-      ctx.strokeStyle = 'rgba(46, 204, 113, 0.75)';
-      ctx.fillStyle = 'rgba(46, 204, 113, 0.08)';
-      ctx.lineWidth = 1.2;
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.arc(sw.startX, sw.startY, radVal, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
+    const radVal = boneSkinRadiusMap[selectedBoneId] ?? 55;
+    const sw = world[selectedBoneId];
+    const off = boneSkinOffsetMap[selectedBoneId] || { x: 0, y: 0 };
+    const cx = sw.startX + off.x;
+    const cy = sw.startY + off.y;
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(46, 204, 113, 0.9)';
+    ctx.fillStyle = 'rgba(46, 204, 113, 0.1)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, radVal, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
   bones.forEach(b => {

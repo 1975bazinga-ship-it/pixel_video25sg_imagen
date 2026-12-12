@@ -235,8 +235,18 @@
             </label>
             <span id="boneSkinRadiusLabel" style="font-size:11px; font-family:monospace; color:#2ecc71; font-weight:bold;">100% (Tudo)</span>
           </div>
-          <div id="skinRadiusSliderBox">
-            <input type="range" id="boneSkinRadiusSlider" min="5" max="100" value="100" oninput="updateBoneSkinRadius(parseInt(this.value, 10))" onchange="if(typeof pushHistory==='function') pushHistory()" style="width:100%; accent-color:#2ecc71; cursor:ew-resize;">
+          <div id="skinRadiusSliderBox" style="display:flex; flex-direction:column; gap:5px;">
+            <input type="range" id="boneSkinRadiusSlider" min="5" max="120" value="100" oninput="updateBoneSkinRadius(parseInt(this.value, 10))" onchange="if(typeof pushHistory==='function') pushHistory()" style="width:100%; accent-color:#2ecc71; cursor:ew-resize;">
+            <div style="display:flex; align-items:center; justify-content:space-between; background:#181818; padding:4px 6px; border-radius:3px;">
+              <span style="font-size:10px; color:#888;">Mover Raio:</span>
+              <div style="display:flex; gap:2px;">
+                <button class="btn-small" style="padding:2px 6px;" onclick="nudgeSkinRadiusOffset(0, -4)" title="Mover Raio para Cima">⬆</button>
+                <button class="btn-small" style="padding:2px 6px;" onclick="nudgeSkinRadiusOffset(0, 4)" title="Mover Raio para Baixo">⬇</button>
+                <button class="btn-small" style="padding:2px 6px;" onclick="nudgeSkinRadiusOffset(-4, 0)" title="Mover Raio para Esquerda">⬅</button>
+                <button class="btn-small" style="padding:2px 6px;" onclick="nudgeSkinRadiusOffset(4, 0)" title="Mover Raio para Direita">➡</button>
+                <button class="btn-small" style="padding:2px 5px; color:#f39c12;" onclick="resetSkinRadiusOffset()" title="Centralizar Raio na Junta">↺</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>

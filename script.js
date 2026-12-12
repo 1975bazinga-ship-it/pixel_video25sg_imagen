@@ -421,7 +421,9 @@ stageCanvas.addEventListener('mousedown', e => {
     return;
   }
   const pt = screenToWorld(e.clientX, e.clientY);
-  if (typeof handlePixelToolDown === 'function' && handlePixelToolDown(pt, e)) return;
+  if (currentTool === 'drawbone' || (typeof pxTool !== 'undefined' && pxTool !== null)) {
+    if (typeof handlePixelToolDown === 'function' && handlePixelToolDown(pt, e)) return;
+  }
   if (typeof handlePe2027MouseDown === 'function' && handlePe2027MouseDown(pt, e)) return;
   const world = computeWorldTransforms(bones);
   let closestId = null;
@@ -478,22 +480,28 @@ window.addEventListener('mousemove', e => {
     drawStage();
     return;
   }
-    const isPxDragging = (typeof pxDrawing !== 'undefined' && pxDrawing) ||
+
+  const pt = screenToWorld(e.clientX, e.clientY);
+
+  // 1. Se estiver criando um novo osso (O)
+  if (typeof creatingBoneState !== 'undefined' && creatingBoneState) {
+    handlePe2027MouseMove(pt);
+    return;
+  }
+
+  // 2. Se estiver desenhando ou movendo alças verdes/azuis (P)
+  const isPxDragging = (typeof pxDrawing !== 'undefined' && pxDrawing) ||
     (typeof pxActiveShape !== 'undefined' && pxActiveShape && pxActiveShape.dragMode) ||
     (typeof pxSelection !== 'undefined' && pxSelection && pxSelection.dragging) ||
     (typeof pxWarpBox !== 'undefined' && pxWarpBox && pxWarpBox.dragMode);
 
   if (isPxDragging) {
-    handlePixelToolMove(screenToWorld(e.clientX, e.clientY), e);
+    handlePixelToolMove(pt, e);
     return;
   }
-  
-  if (typeof creatingBoneState !== 'undefined' && creatingBoneState) {
-    handlePe2027MouseMove(screenToWorld(e.clientX, e.clientY));
-    return;
-  }
+
+  // 3. Se estiver arrastando osso ou Puxar IK (J)
   if (!isDragging || !selectedBoneId) return;
-  const pt = screenToWorld(e.clientX, e.clientY);
   if (typeof handlePe2027MouseMove === 'function' && handlePe2027MouseMove(pt)) return;
   const bone = bones.find(b => b.id === selectedBoneId);
   if (!bone) return;
