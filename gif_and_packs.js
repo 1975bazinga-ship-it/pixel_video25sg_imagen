@@ -1,140 +1,60 @@
 // ==========================================
-// 1. EXPORTADOR DE GIF ANIMADO (LOCAL + FALLBACK)
+// 1. EXPORTADOR DE GIF ANIMADO (ALTA FIDELIDADE)
 // ==========================================
 function exportAnimatedGIF() {
   const total = animations[currentAnimName].totalFrames;
-  const size = 420; // Mesma área 420x420 da caixa central do palco
-  const delayCs = Math.max(2, Math.round(100 / fps));
+  const size = 420;
+  const delayMs = Math.max(20, Math.round(1000 / fps));
 
-  const framesRGBA = [];
-  for (let f = 0; f <= total; f++) {
-    const c = renderFrameToOffscreen(f, size);
-    const data = c.getContext('2d').getImageData(0, 0, size, size).data;
-    framesRGBA.push(data);
-  }
+  // Cria uma cor chave (magenta-verde rara #01fe01) para transparência sem colidir com preto ou amarelo
+  const keyR = 1, keyG = 254, keyB = 1;
+  const keyHex = 0x01fe01;
 
-  const gifBytes = encodeGIF89a(framesRGBA, size, size, delayCs);
-  const blob = new Blob([gifBytes], { type: 'image/gif' });
-  const a = document.createElement('a');
-  a.download = `${currentAnimName.replace(' (AB)', '')}.gif`;
-  a.href = URL.createObjectURL(blob);
-  a.click();
-}
+  if (typeof GIF !== 'undefined' && window.location.protocol !== 'file:') {
+    const gif = new GIF({
+      workers: 2,
+      quality: 1,
+      width: size,
+      height: size,
+      workerScript: 'gif.worker.js',
+      transparent: keyHex
+    });
 
-function encodeGIF89a(frames, width, height, delayCs) {
-  const out = [];
-  const writeStr = s => { for (let i = 0; i < s.length; i++) out.push(s.charCodeAt(i)); };
-  const writeU16 = v => { out.push(v & 0xff, (v >> 8) & 0xff); };
+    for (let f = 0; f <= total; f++) {
+      const srcCanvas = renderFrameToOffscreen(f, size);
+      const cleanCanvas = document.createElement('canvas');
+      cleanCanvas.width = size;
+      cleanCanvas.height = size;
+      const cCtx = cleanCanvas.getContext('2d');
+      cCtx.drawImage(srcCanvas, 0, 0);
 
-  const palette = [];
-  for (let r = 0; r < 6; r++) {
-    for (let g = 0; g < 6; g++) {
-      for (let b = 0; b < 6; b++) {
-        palette.push(r * 51, g * 51, b * 51);
+      // Substitui pixels transparentes pela cor-chave e evita colisão com preto #000000
+      const imgData = cCtx.getImageData(0, 0, size, size);
+      const d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 128) {
+          d[i] = keyR; d[i + 1] = keyG; d[i + 2] = keyB; d[i + 3] = 255;
+        } else {
+          d[i + 3] = 255;
+          if (d[i] === keyR && d[i + 1] === keyG && d[i + 2] === keyB) d[i + 1] = 253;
+        }
       }
+      cCtx.putImageData(imgData, 0, 0);
+      gif.addFrame(cleanCanvas, { delay: delayMs, copy: true });
     }
+
+    gif.on('finished', blob => {
+      URL.revokeObjectURL(workerUrl);
+      const a = document.createElement('a');
+      a.download = `${currentAnimName.replace(' (AB)', '')}.gif`;
+      a.href = URL.createObjectURL(blob);
+      a.click();
+    });
+
+    gif.render();
+  } else {
+    alert('Certifique-se de que gif.js e gif.worker.js estão na mesma pasta.');
   }
-  while (palette.length < 256 * 3) palette.push(0);
-
-  writeStr('GIF89a');
-  writeU16(width);
-  writeU16(height);
-  out.push(0xf7, 0x00, 0x00);
-  for (let i = 0; i < palette.length; i++) out.push(palette[i]);
-
-  out.push(0x21, 0xff, 0x0b);
-  writeStr('NETSCAPE2.0');
-  out.push(0x03, 0x01, 0x00, 0x00, 0x00);
-
-  frames.forEach(rgba => {
-    out.push(0x21, 0xf9, 0x04, 0x09);
-    writeU16(delayCs);
-    out.push(0x00, 0x00);
-
-    out.push(0x2c);
-    writeU16(0); writeU16(0);
-    writeU16(width); writeU16(height);
-    out.push(0x00);
-
-    // Mapeia RGBA para índices da paleta (Índice 0 = Transparente, Índice 1 = Preto #000000)
-    const indices = new Uint8Array(width * height);
-    for (let i = 0, p = 0; i < rgba.length; i += 4, p++) {
-      if (rgba[i + 3] < 128) {
-        indices[p] = 0;
-      } else {
-        const r = Math.min(5, Math.max(0, Math.round(rgba[i] / 51)));
-        const g = Math.min(5, Math.max(0, Math.round(rgba[i + 1] / 51)));
-        const b = Math.min(5, Math.max(0, Math.round(rgba[i + 2] / 51)));
-        indices[p] = 1 + r * 36 + g * 6 + b;
-      }
-    }
-
-    const minCodeSize = 8;
-    out.push(minCodeSize);
-    const lzwData = lzwEncode(indices, minCodeSize);
-    for (let i = 0; i < lzwData.length; i += 255) {
-      const chunk = lzwData.subarray(i, i + 255);
-      out.push(chunk.length);
-      for (let j = 0; j < chunk.length; j++) out.push(chunk[j]);
-    }
-    out.push(0x00);
-  });
-
-  out.push(0x3b);
-  return new Uint8Array(out);
-}
-
-function lzwEncode(indices, minCodeSize) {
-  const clearCode = 1 << minCodeSize;
-  const endCode = clearCode + 1;
-  let codeSize = minCodeSize + 1;
-  let nextCode = endCode + 1;
-  const dict = new Map();
-
-  const resetDict = () => {
-    dict.clear();
-    for (let i = 0; i < clearCode; i++) dict.set(String(i), i);
-    codeSize = minCodeSize + 1;
-    nextCode = endCode + 1;
-  };
-
-  const bytes = [];
-  let bitBuf = 0, bitCount = 0;
-  const emit = code => {
-    bitBuf |= (code << bitCount);
-    bitCount += codeSize;
-    while (bitCount >= 8) {
-      bytes.push(bitBuf & 0xff);
-      bitBuf >>= 8;
-      bitCount -= 8;
-    }
-  };
-
-  resetDict();
-  emit(clearCode);
-  let prefix = String(indices[0]);
-
-  for (let i = 1; i < indices.length; i++) {
-    const k = String(indices[i]);
-    const combined = prefix + ',' + k;
-    if (dict.has(combined)) {
-      prefix = combined;
-    } else {
-      emit(dict.get(prefix));
-      if (nextCode < 4096) {
-        dict.set(combined, nextCode++);
-        if (nextCode > (1 << codeSize) && codeSize < 12) codeSize++;
-      } else {
-        emit(clearCode);
-        resetDict();
-      }
-      prefix = k;
-    }
-  }
-  emit(dict.get(prefix));
-  emit(endCode);
-  if (bitCount > 0) bytes.push(bitBuf & 0xff);
-  return new Uint8Array(bytes);
 }
 
 // ==========================================
