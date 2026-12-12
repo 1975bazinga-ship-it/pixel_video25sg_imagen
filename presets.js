@@ -211,4 +211,5 @@ window.addEventListener('keydown', e => {
   else if (key === 'b') toggleBonesVisibility();
   else if (e.key === 'ArrowRight') { e.preventDefault(); seekFrame(currentFrame + 1); }
   else if (e.key === 'ArrowLeft') { e.preventDefault(); seekFrame(currentFrame - 1); }
+  else if (key === 'p' && typeof activateDrawOnBoneMode === 'function') activateDrawOnBoneMode();
 });
