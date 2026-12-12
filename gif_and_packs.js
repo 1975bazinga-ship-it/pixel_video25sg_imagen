@@ -44,7 +44,6 @@ function exportAnimatedGIF() {
     }
 
     gif.on('finished', blob => {
-      URL.revokeObjectURL(workerUrl);
       const a = document.createElement('a');
       a.download = `${currentAnimName.replace(' (AB)', '')}.gif`;
       a.href = URL.createObjectURL(blob);
