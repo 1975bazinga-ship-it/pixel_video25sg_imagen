@@ -250,9 +250,19 @@ function drawStage() {
 }
 
 function renderSkeleton(boneList, world, isGhost) {
+  const restWorld = (typeof buildRestPoseWorld === 'function') ? buildRestPoseWorld() : null;
+
   boneList.filter(b => b.sprite && b.sprite.img)
     .sort((a, b) => (a.sprite.zIndex || 0) - (b.sprite.zIndex || 0))
     .forEach(b => {
+      const isRigid = (typeof peRigidBones !== 'undefined') && peRigidBones.has(b.id);
+      const useElastic = !isGhost && !isRigid && (typeof skinningDeformEnabled !== 'undefined' && skinningDeformEnabled)
+        && currentTool !== 'sprite' && currentTool !== 'drawbone' && typeof renderElasticSprite === 'function' && restWorld;
+
+      if (useElastic && renderElasticSprite(ctx, b, world, restWorld, isGhost)) {
+        return;
+      }
+
       const wt = world[b.id];
       const sp = b.sprite;
       ctx.save();
@@ -261,18 +271,30 @@ function renderSkeleton(boneList, world, isGhost) {
       ctx.translate(wt.startX, wt.startY);
       ctx.rotate(((wt.worldAngle + (sp.rot || 0)) * Math.PI) / 180);
 
+      const drawable = sp._editCanvas || sp.img;
       const sx = sp.scaleX ?? (sp.scale || 1);
       const sy = sp.scaleY ?? (sp.scale || 1);
-      const iw = sp.img.width * Math.abs(sx);
-      const ih = sp.img.height * Math.abs(sy);
+      const iw = drawable.width * Math.abs(sx);
+      const ih = drawable.height * Math.abs(sy);
       const ox = sp.offX || 0;
       const oy = sp.offY || 0;
 
       ctx.save();
       ctx.translate(ox, oy);
       ctx.scale(sx < 0 ? -1 : 1, sy < 0 ? -1 : 1);
-      ctx.drawImage(sp.img, -iw / 2, -ih / 2, iw, ih);
+      ctx.drawImage(drawable, -iw / 2, -ih / 2, iw, ih);
       ctx.restore();
+
+      // Moldura guia pontilhada quando estiver desenhando diretamente no osso
+      if (!isGhost && b.id === selectedBoneId && currentTool === 'drawbone') {
+        ctx.filter = 'none';
+        ctx.globalAlpha = 0.85;
+        ctx.strokeStyle = '#f39c12';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(ox - iw / 2, oy - ih / 2, iw, ih);
+        ctx.setLineDash([]);
+      }
 
       // Caixa Azul + Ponto Central Laranja + 4 Alças (igual às 4 imagens)
       if (!isGhost && b.id === selectedBoneId && currentTool === 'sprite') {
@@ -296,6 +318,10 @@ function renderSkeleton(boneList, world, isGhost) {
         ctx.fill();
       }
       ctx.restore();
+
+      if (!isGhost && b.id === selectedBoneId && typeof renderPxOverlay === 'function') {
+        renderPxOverlay(ctx, b, world);
+      }
     });
 
   if (!showBones && !isGhost) return;
@@ -347,6 +373,7 @@ stageCanvas.addEventListener('mousedown', e => {
     return;
   }
   const pt = screenToWorld(e.clientX, e.clientY);
+  if (typeof handlePixelToolDown === 'function' && handlePixelToolDown(pt, e)) return;
   if (typeof handlePe2027MouseDown === 'function' && handlePe2027MouseDown(pt, e)) return;
   const world = computeWorldTransforms(bones);
   let closestId = null;
@@ -403,6 +430,16 @@ window.addEventListener('mousemove', e => {
     drawStage();
     return;
   }
+    const isPxDragging = (typeof pxDrawing !== 'undefined' && pxDrawing) ||
+    (typeof pxActiveShape !== 'undefined' && pxActiveShape && pxActiveShape.dragMode) ||
+    (typeof pxSelection !== 'undefined' && pxSelection && pxSelection.dragging) ||
+    (typeof pxWarpBox !== 'undefined' && pxWarpBox && pxWarpBox.dragMode);
+
+  if (isPxDragging) {
+    handlePixelToolMove(screenToWorld(e.clientX, e.clientY), e);
+    return;
+  }
+  
   if (typeof creatingBoneState !== 'undefined' && creatingBoneState) {
     handlePe2027MouseMove(screenToWorld(e.clientX, e.clientY));
     return;
@@ -466,6 +503,7 @@ window.addEventListener('mousemove', e => {
 });
 
 window.addEventListener('mouseup', () => {
+  if (typeof handlePixelToolUp === 'function') handlePixelToolUp();
   if (typeof handlePe2027MouseUp === 'function') handlePe2027MouseUp();
   if (isDragging) pushHistory();
   isDragging = false;
@@ -474,7 +512,7 @@ window.addEventListener('mouseup', () => {
 
 stageCanvas.addEventListener('wheel', e => {
   e.preventDefault();
-  viewZoom = Math.min(4, Math.max(0.3, viewZoom * (e.deltaY < 0 ? 1.1 : 0.9)));
+  viewZoom = Math.min(12, Math.max(0.2, viewZoom * (e.deltaY < 0 ? 1.15 : 0.87)));
   drawStage();
 });
 
@@ -516,6 +554,7 @@ function updateInspector() {
   document.getElementById('inspHue').value = b.sprite ? (b.sprite.hue || 0) : 0;
   document.getElementById('inspBright').value = b.sprite ? (b.sprite.brightness || 100) : 100;
   document.getElementById('inspOpacity').value = b.sprite ? (b.sprite.opacity ?? 1) : 1;
+  if (typeof syncSkinRadiusSlider === 'function') syncSkinRadiusSlider();
   if (typeof renderRigSlidersPanel === 'function') renderRigSlidersPanel();
 }
 
@@ -725,8 +764,14 @@ function updateTotalFrames(v) {
 
 function setTool(t) {
   currentTool = t;
+  if (t !== 'drawbone' && typeof pxTool !== 'undefined' && pxTool !== null) {
+    pxTool = null;
+    document.querySelectorAll('.px-tool-btn').forEach(b => b.classList.remove('active'));
+  }
   document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
-  document.getElementById('mode' + t.charAt(0).toUpperCase() + t.slice(1)).classList.add('active');
+  const btn = document.getElementById('mode' + t.charAt(0).toUpperCase() + t.slice(1));
+  if (btn) btn.classList.add('active');
+  drawStage();
 }
 
 function toggleOnionSkin() {
@@ -863,10 +908,14 @@ function importProjectJSON(e) {
 
 function pushHistory() {
   const snapshot = JSON.stringify({
-    bones: bones.map(b => ({
-      ...b,
-      sprite: b.sprite ? { ...b.sprite, img: null } : null
-    })),
+    bones: bones.map(b => {
+      if (!b.sprite) return { ...b, sprite: null };
+      const freshSrc = b.sprite._editCanvas
+        ? b.sprite._editCanvas.toDataURL('image/png')
+        : b.sprite.src;
+      const { img, _editCanvas, ...cleanSprite } = b.sprite;
+      return { ...b, sprite: { ...cleanSprite, src: freshSrc } };
+    }),
     animations,
     currentAnimName,
     currentFrame
@@ -887,15 +936,36 @@ function updateUndoRedoButtons() {
 
 function applyHistorySnapshot(jsonStr) {
   const state = JSON.parse(jsonStr);
-  const oldSprites = {};
-  bones.forEach(b => { if (b.sprite && b.sprite.img) oldSprites[b.id] = b.sprite.img; });
+  const prevSprites = {};
+  bones.forEach(b => {
+    if (b.sprite) prevSprites[b.id] = { img: b.sprite.img, canvas: b.sprite._editCanvas };
+  });
+
+  if (typeof pxActiveShape !== 'undefined') pxActiveShape = null;
+  if (typeof pxSelection !== 'undefined') pxSelection = null;
+  if (typeof pxWarpBox !== 'undefined') pxWarpBox = null;
 
   animations = state.animations;
   bones = state.bones.map(b => {
     if (b.sprite && b.sprite.src) {
-      const img = oldSprites[b.id] || new Image();
-      if (!oldSprites[b.id]) img.src = b.sprite.src;
-      b.sprite.img = img;
+      const prev = prevSprites[b.id];
+      // Mantém a imagem/canvas anterior visível até a decodificação concluir (evita sumir)
+      if (prev) {
+        b.sprite.img = prev.img;
+        b.sprite._editCanvas = prev.canvas;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = img.width || 160;
+        c.height = img.height || 160;
+        c.getContext('2d').drawImage(img, 0, 0);
+        b.sprite.img = img;
+        b.sprite._editCanvas = c;
+        drawStage();
+      };
+      img.src = b.sprite.src;
+      if (!prev) b.sprite.img = img;
     }
     return b;
   });
@@ -904,6 +974,7 @@ function applyHistorySnapshot(jsonStr) {
   document.getElementById('animSelect').value = currentAnimName;
   renderOutline();
   seekFrame(state.currentFrame);
+  drawStage();
   updateUndoRedoButtons();
 }
 

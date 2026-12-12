@@ -74,8 +74,94 @@
       </div>
       <div class="asset-category-title" id="catLabel">all assets</div>
       <div class="asset-grid" id="assetGrid"></div>
-      <div class="assets-footer">
+      <div class="assets-footer" style="display:flex; flex-direction:column; gap:6px; max-height:62%; overflow-y:auto;">
         <button class="btn-import" onclick="document.getElementById('assetLoader').click()">+ Import Assets</button>
+
+        <div style="border-top:1px solid var(--border); padding-top:6px;">
+          <div style="font-size:10px; color:#888; font-weight:bold; margin-bottom:4px; text-transform:uppercase;">Ferramentas de Desenho</div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:3px;">
+            <button class="btn-small px-tool-btn" id="pxtool-pen" onclick="setPixelTool('pen')">✏️ Lápis</button>
+            <button class="btn-small px-tool-btn" id="pxtool-move" onclick="setPixelTool('move')">✥ Organizar</button>
+            <button class="btn-small px-tool-btn" id="pxtool-line" onclick="setPixelTool('line')">📏 Linha</button>
+            <button class="btn-small px-tool-btn" id="pxtool-eraser" onclick="setPixelTool('eraser')">🧽 Borracha</button>
+            <button class="btn-small px-tool-btn" id="pxtool-rect" onclick="setPixelTool('rect')">⬜ Retâng.</button>
+            <button class="btn-small px-tool-btn" id="pxtool-select" onclick="setPixelTool('select')">⬚ Selecionar</button>
+            <button class="btn-small px-tool-btn" id="pxtool-circle" onclick="setPixelTool('circle')">⭕ Círculo</button>
+            <button class="btn-small px-tool-btn" id="pxtool-wand" onclick="setPixelTool('wand')">🪄 Varinha</button>
+            <button class="btn-small px-tool-btn" id="pxtool-fill" onclick="setPixelTool('fill')">🪣 Balde</button>
+            <button class="btn-small px-tool-btn" id="pxtool-picker" onclick="setPixelTool('picker')">💉 Gotas</button>
+            <button class="btn-small px-tool-btn" id="pxtool-dissolve" onclick="setPixelTool('dissolve')" style="grid-column:span 2;">🌫️ Dissolver (Spray)</button>
+            <button class="btn-small px-tool-btn" id="pxtool-shade" onclick="setPixelTool('shade')" title="Alt+Clique clareia">🌓 Sombrear</button>
+            <button class="btn-small px-tool-btn" id="pxtool-replace" onclick="setPixelTool('replace')">🎨 Trocar Cor</button>
+            <button class="btn-small" onclick="applyAutoOutlineToSprite()" style="grid-column:span 2;">🖋️ Auto-Contorno (1px)</button>
+            <button class="btn-small px-tool-btn" id="pxtool-warp" onclick="setPixelTool('warp')" style="grid-column:span 2;">✂️ Recortar c/ Deformação</button>
+            <button class="btn-small px-tool-btn" id="pxtool-text" onclick="setPixelTool('text')" style="grid-column:span 2;">🔤 Texto &amp; Fontes</button>
+          </div>
+
+          <div id="pxTextToolBox" style="display:none; flex-direction:column; gap:3px; margin-top:4px; background:#181818; padding:4px; border-radius:3px;">
+            <div style="display:flex; gap:3px;">
+              <input type="text" id="pxTextInput" value="OLA" style="flex:1; background:var(--bg-input); border:1px solid var(--border); color:#fff; padding:2px 4px; font-size:11px;">
+              <input type="number" id="pxFontSize" value="14" min="4" max="64" style="width:40px; background:var(--bg-input); border:1px solid var(--border); color:#fff; padding:2px;">
+            </div>
+            <input type="file" id="pxFontUpload" accept=".ttf,.otf,.woff" style="display:none" onchange="importPxCustomFont(event)">
+            <button class="btn-small" style="font-size:10px; padding:2px;" onclick="document.getElementById('pxFontUpload').click()">🔡 Importar Fonte (.ttf/.otf)</button>
+          </div>
+
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-top:5px; font-size:10px; background:#181818; padding:4px 6px; border-radius:3px;">
+            <label style="cursor:pointer; display:flex; align-items:center; gap:3px;"><input type="checkbox" id="pxSmoothCheck" checked> Suave</label>
+            <span>Espessura: <b id="pxBrushLbl">2px</b></span>
+          </div>
+          <input type="range" min="1" max="16" value="2" oninput="pxBrushSize=parseInt(this.value); document.getElementById('pxBrushLbl').innerText=pxBrushSize+'px'; drawStage();" style="width:100%; accent-color:var(--accent);">
+
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-top:3px; font-size:10px; background:#181818; padding:4px 6px; border-radius:3px;">
+            <label style="cursor:pointer; display:flex; align-items:center; gap:4px;"><input type="checkbox" id="pxShapeFillCheck" onchange="togglePxShapeFill(this.checked)"> Preencher</label>
+            <input type="color" id="pxShapeFillColor" value="#89b4fa" onchange="if(pxActiveShape){pxActiveShape.fillColor=this.value; drawStage();}" style="width:22px; height:18px; border:none; background:none; cursor:pointer;">
+          </div>
+
+          <div id="pxSelectionActions" style="display:none; flex-direction:column; gap:3px; margin-top:5px;">
+            <div style="display:flex; gap:3px;">
+              <button class="btn-small" style="flex:1; font-size:10px; padding:3px;" onclick="pxCopySelection()">📄 Copiar</button>
+              <button class="btn-small" style="flex:1; font-size:10px; padding:3px;" onclick="pxCutSelection()">✂️ Cortar</button>
+              <button class="btn-small" id="pxPasteBtn" style="flex:1; font-size:10px; padding:3px;" onclick="pxPasteSelection()" disabled>📥 Colar</button>
+            </div>
+            <div style="display:flex; gap:3px;">
+              <button class="btn-small" style="flex:1; font-size:10px; padding:3px;" onclick="pxDuplicateSelection()">📋 Duplicar</button>
+              <button class="btn-small" style="flex:1; font-size:10px; padding:3px; background:#2e6b3e; color:#fff;" onclick="commitPxFloating()">✅ Fixar</button>
+            </div>
+            <button class="btn-small" style="width:100%; font-size:10px; padding:3px;" onclick="pxRestoreHandles()">🎛️ Restaurar Abas</button>
+          </div>
+
+          <div style="display:flex; align-items:center; gap:4px; margin-top:6px;">
+            <input type="color" id="pxColorPicker" value="#f39c12" onchange="selectPxColor(this.value)" style="width:24px; height:22px; border:none; background:none; cursor:pointer;">
+            <span id="pxHexLabel" style="font-family:monospace; font-size:10px; flex:1;">#F39C12</span>
+            <button class="btn-small" style="padding:1px 6px;" onclick="addPxCustomColor()">+</button>
+          </div>
+          <div id="pxPaletteGrid" style="display:grid; grid-template-columns:repeat(8,1fr); gap:2px; margin-top:4px;"></div>
+
+          <!-- GRADIENTE MULTI-PONTOS (IGUAL ÀS IMAGENS 2 E 3) -->
+          <div style="margin-top:6px; padding:5px; background:#181818; border:1px solid #2b2b2b; border-radius:4px; font-size:10px;">
+            <label style="cursor:pointer; display:flex; align-items:center; gap:4px; font-weight:bold;">
+              <input type="checkbox" id="pxGradCheck" onchange="document.getElementById('pxGradBox').style.display=this.checked?'flex':'none'; renderPxGradStops();"> 🌈 Gradiente (Balde)
+            </label>
+            <div id="pxGradBox" style="display:none; flex-direction:column; gap:5px; margin-top:5px;">
+              <select id="pxGradType" class="tl-select" style="width:100%; font-size:10px;">
+                <option value="radial" selected>⚪ Esférico (Radial)</option>
+                <option value="linear-h">▬ Barra Horizontal</option>
+                <option value="linear-v">▮ Barra Vertical</option>
+                <option value="linear-d">📐 Barra Diagonal</option>
+              </select>
+              <div>
+                <div id="pxGradPreview" style="height:14px; border-radius:3px; border:1px solid #333;"></div>
+                <div id="pxGradTrack" onmousedown="addPxGradStop(event)" title="Clique para adicionar ponto; arraste para mover" style="position:relative; height:14px; background:#111; border-radius:3px; margin-top:2px; cursor:copy;"></div>
+              </div>
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:4px;">
+                <input type="color" id="pxGradStopColor" value="#ffffff" oninput="updatePxGradStopColor(this.value)" style="width:22px; height:20px; border:none; background:none;">
+                <span>Pos: <b id="pxGradStopPos">0%</b></span>
+                <button class="btn-small" id="pxDelGradStopBtn" style="padding:1px 5px;" onclick="deletePxGradStop()">🗑</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -96,6 +182,7 @@
     <div class="viewport">
       <div class="viewport-toolbar">
         <div class="tool-group">
+          <button class="tool-btn" id="modeDrawbone" onclick="activateDrawOnBoneMode()" title="Trava os ossos e desenha vinculado ao osso selecionado">🎨 Desenhar no Osso (P)</button>
           <button class="tool-btn" id="modeCreatebone" onclick="setRigMode('createbone')">🦴 Criar Osso (O)</button>
           <button class="tool-btn" id="modeLinkbone" onclick="setRigMode('linkbone')">🔗 Ligar Osso (K)</button>
           <button class="tool-btn" id="modeIkpull" onclick="setRigMode('ikpull')">✥ Mover / Puxar Abas (J)</button>
@@ -139,6 +226,17 @@
         <div class="prop-row"><label>Brightness:</label><input type="range" id="inspBright" min="50" max="150" value="100" style="width:95px" oninput="updateBoneFromInspector()"></div>
         <div class="prop-row"><label>Opacity:</label><input type="range" id="inspOpacity" min="0" max="1" step="0.05" value="1" style="width:95px" oninput="updateBoneFromInspector()"></div>
         <button class="btn-import" style="margin-top:6px" onclick="detachSprite()">Remover Sprite do Osso</button>
+        <div style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:4px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <label style="font-size:11px; color:#aaa; display:flex; align-items:center; gap:5px; cursor:pointer;">
+              <input type="checkbox" id="toggleSkinRadiusCheck" checked onchange="toggleSkinRadiusVisibility(this.checked)"> Raio Skinning
+            </label>
+            <span id="boneSkinRadiusLabel" style="font-size:11px; font-family:monospace; color:#2ecc71; font-weight:bold;">100% (Tudo)</span>
+          </div>
+          <div id="skinRadiusSliderBox">
+            <input type="range" id="boneSkinRadiusSlider" min="5" max="100" value="100" oninput="updateBoneSkinRadius(parseInt(this.value, 10))" onchange="if(typeof pushHistory==='function') pushHistory()" style="width:100%; accent-color:#2ecc71; cursor:ew-resize;">
+          </div>
+        </div>
       </div>
 
       <div class="prop-group">
@@ -281,6 +379,7 @@
   <script src="io_animationbox.js"></script>
   <script src="curves_preview.js"></script>
   <script src="rig_tools_pe2027.js"></script>
+  <script src="pixel_tools_panel.js"></script>
   <script src="script.js"></script>
 </body>
 </html>
