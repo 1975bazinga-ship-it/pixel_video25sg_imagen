@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Animationbox Studio - HTML5 Clone</title>
-  <script src="jszip.min.js"></script>
-  <script src="gif.js"></script>
-  <link rel="stylesheet" href="style.css">
+  <script src="./jszip.min.js"></script>
+  <script src="./gif.js"></script>
+  <link rel="stylesheet" href="./style.css?v=2">
 </head>
 <body>
 
@@ -102,13 +102,23 @@
 
           <div id="pxTextToolBox" style="display:none; flex-direction:column; gap:3px; margin-top:4px; background:#181818; padding:4px; border-radius:3px;">
             <div style="display:flex; gap:3px;">
-              <input type="text" id="pxTextInput" value="OLA" style="flex:1; background:var(--bg-input); border:1px solid var(--border); color:#fff; padding:2px 4px; font-size:11px;">
+              <input type="text" id="pxTextInput" value="OLA" style="flex:1; min-width:0; background:var(--bg-input); border:1px solid var(--border); color:#fff; padding:2px 4px; font-size:11px;">
               <input type="number" id="pxFontSize" value="14" min="4" max="64" style="width:40px; background:var(--bg-input); border:1px solid var(--border); color:#fff; padding:2px;">
             </div>
+            <select id="pxFontSelect" class="tl-select" style="width:100%; font-size:10px;" onchange="pxCustomFontName=this.value">
+              <option value="monospace">Monospace (Pixel)</option>
+              <option value="Arial">Arial</option>
+              <option value="Verdana">Verdana</option>
+              <option value="Impact">Impact</option>
+              <option value="Georgia">Georgia</option>
+              <option value="Courier New">Courier New</option>
+              <option value="Comic Sans MS">Comic Sans MS</option>
+            </select>
             <input type="file" id="pxFontUpload" accept=".ttf,.otf,.woff" style="display:none" onchange="importPxCustomFont(event)">
-            <button class="btn-small" style="font-size:10px; padding:2px;" onclick="document.getElementById('pxFontUpload').click()">🔡 Importar Fonte (.ttf/.otf)</button>
+                        <button class="btn-small" style="font-size:10px; padding:2px;" onclick="document.getElementById('pxFontUpload').click()">🔡 Importar Fonte (.ttf/.otf)</button>
           </div>
-
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-top:5px; font-size:10px; background:#181818; padding:4px 6px; border-radius:3px;">
+          </div>
           <div style="display:flex; align-items:center; justify-content:space-between; margin-top:5px; font-size:10px; background:#181818; padding:4px 6px; border-radius:3px;">
             <label style="cursor:pointer; display:flex; align-items:center; gap:3px;"><input type="checkbox" id="pxSmoothCheck" checked> Suave</label>
             <span>Espessura: <b id="pxBrushLbl">2px</b></span>
@@ -433,12 +443,12 @@
     </div>
   </div>
 
-  <script src="presets.js"></script>
-  <script src="io_animationbox.js"></script>
-  <script src="curves_preview.js"></script>
-  <script src="rig_tools_pe2027.js"></script>
-  <script src="pixel_tools_panel.js"></script>
-  <script src="gif_and_packs.js"></script>
-  <script src="script.js"></script>
+  <script src="./presets.js?v=2"></script>
+  <script src="./io_animationbox.js?v=2"></script>
+  <script src="./curves_preview.js?v=2"></script>
+  <script src="./rig_tools_pe2027.js?v=2"></script>
+  <script src="./pixel_tools_panel.js?v=2"></script>
+  <script src="./gif_and_packs.js?v=2"></script>
+  <script src="./script.js?v=2"></script>
 </body>
 </html>
