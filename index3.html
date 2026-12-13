@@ -102,23 +102,13 @@
 
           <div id="pxTextToolBox" style="display:none; flex-direction:column; gap:3px; margin-top:4px; background:#181818; padding:4px; border-radius:3px;">
             <div style="display:flex; gap:3px;">
-              <input type="text" id="pxTextInput" value="OLA" style="flex:1; min-width:0; background:var(--bg-input); border:1px solid var(--border); color:#fff; padding:2px 4px; font-size:11px;">
+              <input type="text" id="pxTextInput" value="OLA" style="flex:1; background:var(--bg-input); border:1px solid var(--border); color:#fff; padding:2px 4px; font-size:11px;">
               <input type="number" id="pxFontSize" value="14" min="4" max="64" style="width:40px; background:var(--bg-input); border:1px solid var(--border); color:#fff; padding:2px;">
             </div>
-            <select id="pxFontSelect" class="tl-select" style="width:100%; font-size:10px;" onchange="pxCustomFontName=this.value">
-              <option value="monospace">Monospace (Pixel)</option>
-              <option value="Arial">Arial</option>
-              <option value="Verdana">Verdana</option>
-              <option value="Impact">Impact</option>
-              <option value="Georgia">Georgia</option>
-              <option value="Courier New">Courier New</option>
-              <option value="Comic Sans MS">Comic Sans MS</option>
-            </select>
             <input type="file" id="pxFontUpload" accept=".ttf,.otf,.woff" style="display:none" onchange="importPxCustomFont(event)">
-                        <button class="btn-small" style="font-size:10px; padding:2px;" onclick="document.getElementById('pxFontUpload').click()">🔡 Importar Fonte (.ttf/.otf)</button>
+            <button class="btn-small" style="font-size:10px; padding:2px;" onclick="document.getElementById('pxFontUpload').click()">🔡 Importar Fonte (.ttf/.otf)</button>
           </div>
-          <div style="display:flex; align-items:center; justify-content:space-between; margin-top:5px; font-size:10px; background:#181818; padding:4px 6px; border-radius:3px;">
-          </div>
+
           <div style="display:flex; align-items:center; justify-content:space-between; margin-top:5px; font-size:10px; background:#181818; padding:4px 6px; border-radius:3px;">
             <label style="cursor:pointer; display:flex; align-items:center; gap:3px;"><input type="checkbox" id="pxSmoothCheck" checked> Suave</label>
             <span>Espessura: <b id="pxBrushLbl">2px</b></span>
@@ -281,7 +271,7 @@
           <span class="prop-title" style="margin:0;">3. Mover Abas</span>
           <button class="btn-small" style="background:#2e6b3e; color:#fff; font-size:10px; padding:2px 6px;" onclick="generateAbTweenFrames()" title="Gerar quadros intermediários suaves">🎞 Tween</button>
         </div>
-        <div id="peRigSlidersList" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:5px; max-height:210px;"></div>
+        <div id="peRigSlidersList" style="flex:1; overflow-y:auto; overflow-x:hidden; display:flex; flex-direction:column; gap:4px; min-height:132px; max-height:210px;"></div>
       </div>
 
       <div class="prop-group">
