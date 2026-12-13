@@ -371,28 +371,30 @@ function updateRigStatusBanner() {
 
 // 1. SOLUCIONADOR DE CINEMÁTICA INVERSA (IK MULTI-OSSO)
 function solvePe2027IK(targetBoneId, targetX, targetY) {
-  // Monta a cadeia de até 3 ossos acima do osso arrastado (ex: mão -> antebraço -> braço)
+  const effector = bones.find(b => b.id === targetBoneId);
+  if (!effector) return;
+
+  // Começa no osso pai (antebraço/canela) para que o alvo vermelho seja o ponto puxado sem girar sozinho
   const chain = [];
-  let curr = bones.find(b => b.id === targetBoneId);
-  while (curr && curr.id !== 'root' && chain.length < 4) {
+  let curr = bones.find(b => b.id === effector.parentId);
+  while (curr && curr.id !== 'root' && curr.id !== 'pelvis' && curr.id !== 'torso' && chain.length < 2) {
     if (!peRigidBones.has(curr.id)) chain.unshift(curr);
     curr = bones.find(b => b.id === curr.parentId);
   }
   if (chain.length === 0) return;
 
-  const endBone = chain[chain.length - 1];
-
-  // 10 iterações CCD suaves para alinhar a ponta ao cursor do mouse
-  for (let iter = 0; iter < 10; iter++) {
+  for (let iter = 0; iter < 8; iter++) {
     for (let i = chain.length - 1; i >= 0; i--) {
       const joint = chain[i];
       const world = computeWorldTransforms(bones);
       const jw = world[joint.id];
-      const ew = world[endBone.id];
+      const ew = world[effector.id];
       if (!jw || !ew) continue;
 
-      const tipX = (endBone.id === targetBoneId && endBone.length < 25) ? ew.startX : ew.endX;
-      const tipY = (endBone.id === targetBoneId && endBone.length < 25) ? ew.startY : ew.endY;
+      const tipX = ew.startX;
+      const tipY = ew.startY;
+      if (Math.hypot(tipX - jw.startX, tipY - jw.startY) < 1) continue;
+      if (Math.hypot(targetX - tipX, targetY - tipY) < 1.5) return;
 
       const curAng = Math.atan2(tipY - jw.startY, tipX - jw.startX);
       const desAng = Math.atan2(targetY - jw.startY, targetX - jw.startX);
@@ -400,8 +402,9 @@ function solvePe2027IK(targetBoneId, targetX, targetY) {
 
       while (delta > 180) delta -= 360;
       while (delta < -180) delta += 360;
+      delta = Math.max(-25, Math.min(25, delta * 0.5));
 
-      joint.angle = Math.round((joint.angle + delta * 0.65) * 10) / 10;
+      joint.angle = Math.round((joint.angle + delta) * 10) / 10;
     }
   }
 }
