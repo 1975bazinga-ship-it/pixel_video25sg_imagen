@@ -89,3 +89,34 @@ canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
   color: #111;
   border-color: var(--accent);
 }
+
+.peixe-animado {
+  position: relative;
+  display: inline-block;
+  width: 1.2em;
+  height: 1em;
+  font-size: 45px;
+  color: var(--accent);
+  line-height: 1;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.peixe-animado span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  animation: trocarPeixe 2s steps(1, end) infinite;
+}
+
+.peixe-animado span:nth-child(1) { animation-delay: 0s; }
+.peixe-animado span:nth-child(2) { animation-delay: 0.5s; }
+.peixe-animado span:nth-child(3) { animation-delay: 1s; }
+.peixe-animado span:nth-child(4) { animation-delay: 1.5s; }
+
+@keyframes trocarPeixe {
+  0%   { opacity: 1; }
+  25%  { opacity: 0; }
+  100% { opacity: 0; }
+}
