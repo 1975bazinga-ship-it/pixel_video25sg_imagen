@@ -940,15 +940,81 @@ function exportPNGSequence() {
 }
 
 function exportProjectJSON() {
-  const cleanBones = bones.map(b => ({
-    ...b,
-    sprite: b.sprite ? { src: b.sprite.src, offX: b.sprite.offX, offY: b.sprite.offY, scale: b.sprite.scale, zIndex: b.sprite.zIndex } : null
-  }));
-  const blob = new Blob([JSON.stringify({ bones: cleanBones, animations }, null, 2)], { type: 'application/json' });
+  if (typeof commitPxFloating === 'function') commitPxFloating();
+
+  const cleanBones = bones.map(b => {
+    if (!b.sprite) return { ...b, sprite: null };
+    const freshSrc = b.sprite._editCanvas
+      ? b.sprite._editCanvas.toDataURL('image/png')
+      : b.sprite.src;
+    const { img, _editCanvas, ...spriteProps } = b.sprite;
+    return { ...b, sprite: { ...spriteProps, src: freshSrc } };
+  });
+
+  const projectData = {
+    version: 2,
+    bones: cleanBones,
+    animations,
+    timeline: {
+      currentAnimName,
+      currentFrame,
+      fps,
+      isLooping,
+      autoKey
+    },
+    selectionAndView: {
+      selectedBoneId,
+      currentTool,
+      showBones,
+      showAxes: typeof showAxes !== 'undefined' ? showAxes : true,
+      onionSkin,
+      viewZoom,
+      viewOffset
+    },
+    rigAndSkinning: {
+      peIkEnabled: typeof peIkEnabled !== 'undefined' ? peIkEnabled : true,
+      peRigidBones: typeof peRigidBones !== 'undefined' ? Array.from(peRigidBones) : [],
+      peIkTargets: typeof peIkTargets !== 'undefined' ? Array.from(peIkTargets) : [],
+      boneSkinRadiusMap: typeof boneSkinRadiusMap !== 'undefined' ? boneSkinRadiusMap : {},
+      boneSkinOffsetMap: typeof boneSkinOffsetMap !== 'undefined' ? boneSkinOffsetMap : {},
+      showSkinRadiusCircle: typeof showSkinRadiusCircle !== 'undefined' ? showSkinRadiusCircle : true,
+      skinningDeformEnabled: typeof skinningDeformEnabled !== 'undefined' ? skinningDeformEnabled : true
+    },
+    curveEditor: {
+      curvePoints: typeof curvePoints !== 'undefined' ? curvePoints : { p1x: 0.42, p1y: 0, p2x: 0.58, p2y: 1 }
+    },
+    pixelTools: {
+      pxColor: typeof pxColor !== 'undefined' ? pxColor : '#f39c12',
+      pxBrushSize: typeof pxBrushSize !== 'undefined' ? pxBrushSize : 2,
+      pxPalette: typeof pxPalette !== 'undefined' ? pxPalette : [],
+      pxSmooth: Boolean(document.getElementById('pxSmoothCheck')?.checked),
+      pxShapeFill: Boolean(document.getElementById('pxShapeFillCheck')?.checked),
+      pxShapeFillColor: document.getElementById('pxShapeFillColor')?.value || '#89b4fa',
+      pxGradEnabled: Boolean(document.getElementById('pxGradCheck')?.checked),
+      pxGradType: document.getElementById('pxGradType')?.value || 'radial',
+      pxGradStops: typeof pxGradStops !== 'undefined' ? pxGradStops : [],
+      pxSelStopId: typeof pxSelStopId !== 'undefined' ? pxSelStopId : 1,
+      pxText: document.getElementById('pxTextInput')?.value || 'OLA',
+      pxFontSize: parseInt(document.getElementById('pxFontSize')?.value, 10) || 14
+    },
+    spritesheetOptions: {
+      cols: parseInt(document.getElementById('sheetColsInput')?.value, 10) || 8,
+      step: parseInt(document.getElementById('sheetStepInput')?.value, 10) || 1,
+      size: parseInt(document.getElementById('sheetSizeSelect')?.value, 10) || 256
+    },
+    customAssets: assetLibrary
+      .filter(a => a && a.src && !a.builtIn)
+      .map(({ img, ...rest }) => rest),
+    loadedAbPacks: typeof loadedAbPacks !== 'undefined' ? loadedAbPacks : {}
+  };
+
+  const blob = new Blob([JSON.stringify(projectData, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.download = 'projeto_animationbox.json';
   a.href = URL.createObjectURL(blob);
+  document.body.appendChild(a);
   a.click();
+  a.remove();
 }
 
 function importProjectJSON(e) {
@@ -956,19 +1022,180 @@ function importProjectJSON(e) {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = ev => {
-    const data = JSON.parse(ev.target.result);
-    animations = data.animations;
-    bones = data.bones.map(b => {
-      if (b.sprite && b.sprite.src) {
-        const img = new Image();
-        img.src = b.sprite.src;
-        img.onload = () => drawStage();
-        b.sprite.img = img;
+    try {
+      const data = JSON.parse(ev.target.result);
+      if (typeof pxActiveShape !== 'undefined') pxActiveShape = null;
+      if (typeof pxSelection !== 'undefined') pxSelection = null;
+      if (typeof pxWarpBox !== 'undefined') pxWarpBox = null;
+      if (typeof pxLastShape !== 'undefined') pxLastShape = null;
+
+      animations = data.animations || {};
+      bones = (data.bones || []).map(b => {
+        if (b.sprite && b.sprite.src) {
+          const img = new Image();
+          img.onload = () => {
+            const c = document.createElement('canvas');
+            c.width = img.width || 160;
+            c.height = img.height || 160;
+            c.getContext('2d').drawImage(img, 0, 0);
+            b.sprite._editCanvas = c;
+            drawStage();
+          };
+          img.src = b.sprite.src;
+          b.sprite.img = img;
+        }
+        return b;
+      });
+
+      if (data.loadedAbPacks && typeof loadedAbPacks !== 'undefined') {
+        loadedAbPacks = data.loadedAbPacks;
       }
-      return b;
-    });
-    renderOutline();
-    seekFrame(0);
+
+      if (Array.isArray(data.customAssets)) {
+        data.customAssets.forEach(item => {
+          if (item.src && !assetLibrary.some(a => a.src === item.src)) {
+            const img = new Image();
+            img.onload = () => { if (typeof renderAssetGrid === 'function') renderAssetGrid(); };
+            img.src = item.src;
+            assetLibrary.push({ ...item, img });
+          }
+        });
+        if (typeof renderAssetGrid === 'function') renderAssetGrid();
+      }
+
+      const animSel = document.getElementById('animSelect');
+      if (animSel) {
+        animSel.innerHTML = '';
+        Object.keys(animations).forEach(name => {
+          const opt = document.createElement('option');
+          opt.value = name;
+          opt.innerText = name;
+          animSel.appendChild(opt);
+        });
+      }
+
+      if (data.timeline) {
+        fps = data.timeline.fps || fps;
+        isLooping = Boolean(data.timeline.isLooping);
+        autoKey = Boolean(data.timeline.autoKey);
+        const loopBtn = document.getElementById('loopBtn');
+        if (loopBtn) loopBtn.classList.toggle('active', isLooping);
+        const autoBtn = document.getElementById('autoKeyBtn');
+        if (autoBtn) autoBtn.style.opacity = autoKey ? '1' : '0.35';
+        if (data.timeline.currentAnimName && animations[data.timeline.currentAnimName]) {
+          currentAnimName = data.timeline.currentAnimName;
+        } else {
+          currentAnimName = Object.keys(animations)[0] || 'Idle';
+        }
+        if (animSel) animSel.value = currentAnimName;
+        const totalIn = document.getElementById('totalFramesInput');
+        if (totalIn && animations[currentAnimName]) {
+          totalIn.value = animations[currentAnimName].totalFrames;
+        }
+      }
+
+      if (data.rigAndSkinning) {
+        const rs = data.rigAndSkinning;
+        if (typeof peIkEnabled !== 'undefined') {
+          peIkEnabled = Boolean(rs.peIkEnabled);
+          const ikChk = document.querySelector('input[onchange*="togglePeIk"]');
+          if (ikChk) ikChk.checked = peIkEnabled;
+        }
+        if (typeof peRigidBones !== 'undefined') peRigidBones = new Set(rs.peRigidBones || []);
+        if (typeof peIkTargets !== 'undefined') peIkTargets = new Set(rs.peIkTargets || []);
+        if (typeof boneSkinRadiusMap !== 'undefined') boneSkinRadiusMap = { ...(rs.boneSkinRadiusMap || {}) };
+        if (typeof boneSkinOffsetMap !== 'undefined') boneSkinOffsetMap = { ...(rs.boneSkinOffsetMap || {}) };
+        if (typeof showSkinRadiusCircle !== 'undefined') showSkinRadiusCircle = Boolean(rs.showSkinRadiusCircle);
+        if (typeof skinningDeformEnabled !== 'undefined') {
+          skinningDeformEnabled = Boolean(rs.skinningDeformEnabled);
+          const skinChk = document.getElementById('toggleSkinRadiusCheck');
+          if (skinChk) skinChk.checked = skinningDeformEnabled;
+          const skinBox = document.getElementById('skinRadiusSliderBox');
+          if (skinBox) skinBox.style.display = skinningDeformEnabled ? 'flex' : 'none';
+        }
+      }
+
+      if (data.curveEditor && data.curveEditor.curvePoints && typeof curvePoints !== 'undefined') {
+        curvePoints = { ...data.curveEditor.curvePoints };
+        if (typeof drawCurveEditor === 'function') drawCurveEditor();
+      }
+
+      if (data.pixelTools) {
+        const pt = data.pixelTools;
+        if (Array.isArray(pt.pxPalette) && pt.pxPalette.length > 0 && typeof pxPalette !== 'undefined') {
+          pxPalette = [...pt.pxPalette];
+        }
+        if (typeof pt.pxBrushSize === 'number' && typeof pxBrushSize !== 'undefined') {
+          pxBrushSize = pt.pxBrushSize;
+          const bLbl = document.getElementById('pxBrushLbl');
+          if (bLbl) bLbl.innerText = pxBrushSize + 'px';
+        }
+        if (pt.pxColor && typeof selectPxColor === 'function') selectPxColor(pt.pxColor);
+        const smChk = document.getElementById('pxSmoothCheck');
+        if (smChk) smChk.checked = Boolean(pt.pxSmooth);
+        const sfChk = document.getElementById('pxShapeFillCheck');
+        if (sfChk) sfChk.checked = Boolean(pt.pxShapeFill);
+        const sfCol = document.getElementById('pxShapeFillColor');
+        if (sfCol && pt.pxShapeFillColor) sfCol.value = pt.pxShapeFillColor;
+        const grChk = document.getElementById('pxGradCheck');
+        if (grChk) {
+          grChk.checked = Boolean(pt.pxGradEnabled);
+          const grBox = document.getElementById('pxGradBox');
+          if (grBox) grBox.style.display = pt.pxGradEnabled ? 'flex' : 'none';
+        }
+        const grType = document.getElementById('pxGradType');
+        if (grType && pt.pxGradType) grType.value = pt.pxGradType;
+        if (Array.isArray(pt.pxGradStops) && pt.pxGradStops.length >= 2 && typeof pxGradStops !== 'undefined') {
+          pxGradStops = JSON.parse(JSON.stringify(pt.pxGradStops));
+          if (typeof pxSelStopId !== 'undefined') pxSelStopId = pt.pxSelStopId ?? pxGradStops[0].id;
+          if (typeof renderPxGradStops === 'function') renderPxGradStops();
+        }
+        const txtIn = document.getElementById('pxTextInput');
+        if (txtIn && typeof pt.pxText === 'string') txtIn.value = pt.pxText;
+        const fSz = document.getElementById('pxFontSize');
+        if (fSz && pt.pxFontSize) fSz.value = pt.pxFontSize;
+      }
+
+      if (data.spritesheetOptions) {
+        const so = data.spritesheetOptions;
+        const colsIn = document.getElementById('sheetColsInput');
+        if (colsIn) colsIn.value = so.cols || 8;
+        const stepIn = document.getElementById('sheetStepInput');
+        if (stepIn) stepIn.value = so.step || 1;
+        const sizeSel = document.getElementById('sheetSizeSelect');
+        if (sizeSel) sizeSel.value = so.size || 256;
+      }
+
+      if (data.selectionAndView) {
+        const sv = data.selectionAndView;
+        selectedBoneId = sv.selectedBoneId || bones[0]?.id || null;
+        showBones = sv.showBones !== undefined ? Boolean(sv.showBones) : true;
+        if (typeof showAxes !== 'undefined') {
+          showAxes = sv.showAxes !== undefined ? Boolean(sv.showAxes) : true;
+          const axBtn = document.getElementById('axesBtn');
+          if (axBtn) axBtn.classList.toggle('active', showAxes);
+        }
+        onionSkin = Boolean(sv.onionSkin);
+        const onionBtn = document.getElementById('onionBtn');
+        if (onionBtn) onionBtn.innerText = 'Onion Skin: ' + (onionSkin ? 'ON' : 'OFF');
+        if (typeof sv.viewZoom === 'number') viewZoom = sv.viewZoom;
+        if (sv.viewOffset) viewOffset = { ...sv.viewOffset };
+        if (sv.currentTool && typeof setTool === 'function') setTool(sv.currentTool);
+      }
+
+      const targetFrame = data.timeline ? (data.timeline.currentFrame || 0) : 0;
+      const slidersBox = document.getElementById('peRigSlidersList');
+      if (slidersBox) slidersBox.innerHTML = '';
+      renderOutline();
+      seekFrame(targetFrame);
+      if (typeof syncSkinRadiusSlider === 'function') syncSkinRadiusSlider();
+      if (typeof renderRigSlidersPanel === 'function') renderRigSlidersPanel();
+      if (typeof pushHistory === 'function') pushHistory();
+    } catch (err) {
+      alert('Erro ao abrir projeto JSON: ' + err.message);
+    } finally {
+      e.target.value = '';
+    }
   };
   reader.readAsText(file);
 }
