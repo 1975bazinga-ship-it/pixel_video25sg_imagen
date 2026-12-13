@@ -1124,6 +1124,7 @@ function importProjectJSON(e) {
         const pt = data.pixelTools;
         if (Array.isArray(pt.pxPalette) && pt.pxPalette.length > 0 && typeof pxPalette !== 'undefined') {
           pxPalette = [...pt.pxPalette];
+          if (typeof renderPxPalette === 'function') renderPxPalette();
         }
         if (typeof pt.pxBrushSize === 'number' && typeof pxBrushSize !== 'undefined') {
           pxBrushSize = pt.pxBrushSize;
@@ -1238,6 +1239,7 @@ function applyHistorySnapshot(jsonStr) {
   if (typeof pxActiveShape !== 'undefined') pxActiveShape = null;
   if (typeof pxSelection !== 'undefined') pxSelection = null;
   if (typeof pxWarpBox !== 'undefined') pxWarpBox = null;
+  if (typeof pxLastShape !== 'undefined') pxLastShape = null;
 
   animations = state.animations;
   bones = state.bones.map(b => {

@@ -907,6 +907,16 @@ async function importPxCustomFont(e) {
   await face.load();
   document.fonts.add(face);
   pxCustomFontName = name;
+
+  const sel = document.getElementById('pxFontSelect');
+  if (sel) {
+    const opt = document.createElement('option');
+    opt.value = name;
+    opt.innerText = file.name.replace(/\.(ttf|otf|woff2?)$/i, '');
+    sel.appendChild(opt);
+    sel.value = name;
+  }
+  e.target.value = '';
   alert('Fonte importada com sucesso!');
 }
 
