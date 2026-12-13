@@ -76,7 +76,7 @@
       </div>
       <div class="asset-category-title" id="catLabel">all assets</div>
       <div class="asset-grid" id="assetGrid"></div>
-      <div class="assets-footer" style="display:flex; flex-direction:column; gap:6px; max-height:62%; overflow-y:auto;">
+       <div class="assets-footer" style="display:flex; flex-direction:column; gap:6px; max-height:46%; overflow-y:auto;">
         <button class="btn-import" onclick="document.getElementById('assetLoader').click()">+ Import Assets</button>
 
         <div style="border-top:1px solid var(--border); padding-top:6px;">
@@ -167,8 +167,10 @@
       </div>
     </div>
 
-    <!-- ÁRVORE HIERÁRQUICA (OUTLINE) -->
-    <div class="outline-panel">
+    <div class="right-area">
+      <div class="upper-panels">
+        <!-- ÁRVORE HIERÁRQUICA (OUTLINE) -->
+        <div class="outline-panel">
       <div class="panel-header">
         <span>Outline</span>
         <span style="cursor:pointer" onclick="toggleBonesVisibility()" title="Mostrar/Ocultar Ossos">👁</span>
@@ -285,10 +287,10 @@
         <button class="btn-import" style="background:#2b3a4a; border-color:#4aa3df;" onclick="document.getElementById('abPackZipLoader').click()">📦 Carregar Pacote (.zip)</button>
       </div>
     </div>
-  </div>
+      </div>
 
-  <!-- LINHA DO TEMPO (TIMELINE) -->
-  <div class="timeline-panel">
+      <!-- LINHA DO TEMPO (TIMELINE) -->
+      <div class="timeline-panel">
     <div class="timeline-controls">
       <div class="tl-left">
         <span style="color:#888">Animation</span>
@@ -333,6 +335,8 @@
           <button class="btn-small" style="font-size:10px; padding:2px 4px;" onclick="setCurvePreset('easeInOut')">Suave (Ease)</button>
           <button class="btn-small" style="font-size:10px; padding:2px 4px;" onclick="setCurvePreset('bounce')">Elástico</button>
         </div>
+      </div>
+    </div>
       </div>
     </div>
   </div>
