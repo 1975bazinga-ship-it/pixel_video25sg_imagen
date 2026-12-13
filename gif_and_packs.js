@@ -1,22 +1,46 @@
 // ==========================================
 // 1. EXPORTADOR DE GIF ANIMADO (ALTA FIDELIDADE)
 // ==========================================
-function exportAnimatedGIF() {
-  const total = animations[currentAnimName].totalFrames;
-  const size = 420;
-  const delayMs = Math.max(20, Math.round(1000 / fps));
+async function exportAnimatedGIF() {
+  if (typeof GIF === 'undefined') {
+    alert('Arquivo gif.js não carregado no index.html.');
+    return;
+  }
 
-  // Cria uma cor chave (magenta-verde rara #01fe01) para transparência sem colidir com preto ou amarelo
-  const keyR = 1, keyG = 254, keyB = 1;
-  const keyHex = 0x01fe01;
+  const gifBtn = document.querySelector('button[onclick="exportAnimatedGIF()"]');
+  const originalLabel = gifBtn ? gifBtn.innerText : '🎞 GIF';
+  if (gifBtn) {
+    gifBtn.disabled = true;
+    gifBtn.innerText = '⏳ 0%';
+  }
 
-  if (typeof GIF !== 'undefined' && window.location.protocol !== 'file:') {
+  try {
+    const total = animations[currentAnimName].totalFrames;
+    const size = 320;
+    const delayMs = Math.max(20, Math.round(1000 / fps));
+
+    // Cor-chave rara (#01fe01) para transparência sem colidir com preto ou amarelo
+    const keyR = 1, keyG = 254, keyB = 1;
+    const keyHex = 0x01fe01;
+
+    // Carrega o worker via Blob quando possível para evitar erro de caminho
+    let workerUrl = 'gif.worker.js';
+    let createdBlobUrl = null;
+    try {
+      const resp = await fetch('gif.worker.js');
+      if (resp.ok) {
+        const workerCode = await resp.text();
+        createdBlobUrl = URL.createObjectURL(new Blob([workerCode], { type: 'application/javascript' }));
+        workerUrl = createdBlobUrl;
+      }
+    } catch (_) {}
+
     const gif = new GIF({
       workers: 2,
-      quality: 1,
+      quality: 10,
       width: size,
       height: size,
-      workerScript: 'gif.worker.js',
+      workerScript: workerUrl,
       transparent: keyHex
     });
 
@@ -28,31 +52,50 @@ function exportAnimatedGIF() {
       const cCtx = cleanCanvas.getContext('2d');
       cCtx.drawImage(srcCanvas, 0, 0);
 
-      // Substitui pixels transparentes pela cor-chave e evita colisão com preto #000000
       const imgData = cCtx.getImageData(0, 0, size, size);
       const d = imgData.data;
       for (let i = 0; i < d.length; i += 4) {
         if (d[i + 3] < 128) {
-          d[i] = keyR; d[i + 1] = keyG; d[i + 2] = keyB; d[i + 3] = 255;
+          d[i] = keyR;
+          d[i + 1] = keyG;
+          d[i + 2] = keyB;
+          d[i + 3] = 255;
         } else {
           d[i + 3] = 255;
-          if (d[i] === keyR && d[i + 1] === keyG && d[i + 2] === keyB) d[i + 1] = 253;
+          if (Math.abs(d[i] - keyR) < 4 && Math.abs(d[i + 1] - keyG) < 4 && Math.abs(d[i + 2] - keyB) < 4) {
+            d[i + 1] = 250;
+          }
         }
       }
       cCtx.putImageData(imgData, 0, 0);
       gif.addFrame(cleanCanvas, { delay: delayMs, copy: true });
     }
 
+    gif.on('progress', p => {
+      if (gifBtn) gifBtn.innerText = `⏳ ${Math.round(p * 100)}%`;
+    });
+
     gif.on('finished', blob => {
+      if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
+      if (gifBtn) {
+        gifBtn.disabled = false;
+        gifBtn.innerText = originalLabel;
+      }
       const a = document.createElement('a');
       a.download = `${currentAnimName.replace(' (AB)', '')}.gif`;
       a.href = URL.createObjectURL(blob);
+      document.body.appendChild(a);
       a.click();
+      a.remove();
     });
 
     gif.render();
-  } else {
-    alert('Certifique-se de que gif.js e gif.worker.js estão na mesma pasta.');
+  } catch (err) {
+    if (gifBtn) {
+      gifBtn.disabled = false;
+      gifBtn.innerText = originalLabel;
+    }
+    alert('Erro ao exportar GIF: ' + err.message);
   }
 }
 
