@@ -11,6 +11,53 @@ let boneSkinOffsetMap = {};
 let showSkinRadiusCircle = true;
 let skinningDeformEnabled = true;
 let activeSliderBoneId = null;
+let peMirrorBoneEnabled = false;
+
+function togglePeMirrorBone(checked) {
+  peMirrorBoneEnabled = checked;
+  updateRigStatusBanner();
+}
+
+function getMirroredBone(bone) {
+  if (!bone || bone.id === 'root') return null;
+  if (bone.mirrorId) {
+    const linked = bones.find(b => b.id === bone.mirrorId);
+    if (linked) return linked;
+  }
+  const mapPairs = [
+    ['l_', 'r_'], ['r_', 'l_'],
+    ['fl_', 'fr_'], ['fr_', 'fl_'],
+    ['bl_', 'br_'], ['br_', 'bl_']
+  ];
+  for (const [pref, opp] of mapPairs) {
+    if (bone.id.startsWith(pref)) {
+      const target = bones.find(b => b.id === opp + bone.id.slice(pref.length));
+      if (target) return target;
+    }
+    if (bone.name.startsWith(pref)) {
+      const target = bones.find(b => b.name === opp + bone.name.slice(pref.length));
+      if (target) return target;
+    }
+  }
+  return null;
+}
+
+function syncMirroredBonePose(sourceBone) {
+  if (!peMirrorBoneEnabled || !sourceBone) return;
+  const twin = getMirroredBone(sourceBone);
+  if (!twin) return;
+
+  twin.length = sourceBone.length;
+  const parent = bones.find(b => b.id === sourceBone.parentId);
+  if (!parent || parent.id === 'root') {
+    twin.x = -(sourceBone.x || 0);
+    twin.y = sourceBone.y || 0;
+    const rad = (sourceBone.angle * Math.PI) / 180;
+    twin.angle = Math.round((Math.atan2(Math.sin(rad), -Math.cos(rad)) * 180) / Math.PI);
+  } else {
+    twin.angle = -sourceBone.angle;
+  }
+}
 
 function toggleSkinRadiusVisibility(checked) {
   skinningDeformEnabled = checked;
@@ -271,6 +318,7 @@ function solvePe2027IK(targetBoneId, targetX, targetY) {
       while (delta < -180) delta += 360;
       delta = Math.max(-25, Math.min(25, delta * 0.5));
       joint.angle = Math.round((joint.angle + delta) * 10) / 10;
+      syncMirroredBonePose(joint);
     }
   }
 }
@@ -279,6 +327,7 @@ function handlePe2027MouseDown(pt, e) {
   const world = computeWorldTransforms(bones);
 
   if (currentTool === 'createbone') {
+    if (typeof pushHistory === 'function') pushHistory();
     let parentBone = null;
     if (!e.ctrlKey) {
       let minDist = 20 / viewZoom;
@@ -303,10 +352,33 @@ function handlePe2027MouseDown(pt, e) {
       length: 10,
       sprite: null
     };
-    bones.push(newBone);
+    let mirrorBone = null;
+    if (peMirrorBoneEnabled) {
+      const mirrorId = newId + '_m';
+      const twinParent = parentBone ? (getMirroredBone(parentBone) || parentBone) : null;
+      newBone.name = 'l_osso_' + bones.length;
+      newBone.mirrorId = mirrorId;
+
+      mirrorBone = {
+        id: mirrorId,
+        name: 'r_osso_' + bones.length,
+        parentId: twinParent ? twinParent.id : null,
+        mirrorId: newId,
+        x: twinParent ? 0 : -Math.round(pt.x),
+        y: twinParent ? 0 : Math.round(pt.y),
+        angle: 180,
+        length: 10,
+        sprite: null
+      };
+      bones.push(newBone, mirrorBone);
+    } else {
+      bones.push(newBone);
+    }
+
     selectedBoneId = newId;
     creatingBoneState = {
       bone: newBone,
+      mirrorBone,
       startX,
       startY,
       parentWorldAngle: parentBone ? world[parentBone.id].worldAngle : 0
@@ -370,9 +442,10 @@ function handlePe2027MouseDown(pt, e) {
 
 function handlePe2027MouseMove(pt) {
   if (creatingBoneState) {
-    const { bone, startX, startY, parentWorldAngle } = creatingBoneState;
+    const { bone, mirrorBone, startX, startY, parentWorldAngle } = creatingBoneState;
     bone.length = Math.max(8, Math.round(Math.hypot(pt.x - startX, pt.y - startY)));
     bone.angle = Math.round((Math.atan2(pt.y - startY, pt.x - startX) * 180) / Math.PI - parentWorldAngle);
+    if (mirrorBone) syncMirroredBonePose(bone);
     if (autoKey) addKeyframeAt(currentFrame);
     updateInspector();
     renderRigSlidersPanel();
@@ -408,6 +481,7 @@ function handlePe2027MouseUp() {
   if (creatingBoneState) {
     creatingBoneState = null;
     if (autoKey) addKeyframeAt(currentFrame);
+    if (typeof pushHistory === 'function') pushHistory();
     drawRuler();
   }
 }

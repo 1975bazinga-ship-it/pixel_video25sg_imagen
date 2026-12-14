@@ -361,8 +361,11 @@
         <label style="display:flex; align-items:center; gap:6px; color:#2ecc71; font-weight:600; margin-bottom:5px; cursor:pointer;">
           <input type="checkbox" checked onchange="togglePeIk(this.checked)"> 🧲 Puxar IK (Arrastar Mão/Pé)
         </label>
-        <label style="display:flex; align-items:center; gap:6px; color:#f39c12; font-weight:600; margin-bottom:6px; cursor:pointer;">
+        <label style="display:flex; align-items:center; gap:6px; color:#f39c12; font-weight:600; margin-bottom:5px; cursor:pointer;">
           <input type="checkbox" id="peRigidCheck" onchange="togglePeRigid(this.checked)"> 🧱 Peça Rígida (Sem Dobrar)
+        </label>
+        <label style="display:flex; align-items:center; gap:6px; color:#4aa3df; font-weight:600; margin-bottom:6px; cursor:pointer;">
+          <input type="checkbox" id="peMirrorBoneCheck" onchange="togglePeMirrorBone(this.checked)"> 🪞 Espelhar Osso (Criar / Mover Par)
         </label>
         <div id="peRigStatus" style="font-size:10px; color:#999; background:#181818; padding:5px; border-radius:3px; line-height:1.4;">
           <b>Puxar IK:</b> Arraste mãos/pés ou alvos <b>🔴</b> para dobrar toda a cadeia.
@@ -543,6 +546,5 @@
   <script src="./pixel_tools_panel.js?v=2"></script>
   <script src="./gif_and_packs.js?v=2"></script>
   <script src="./script.js?v=2"></script>
-  <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "f7a7ba5e2c5a4ea19fe250df5ccd1d85"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

@@ -206,9 +206,11 @@ function loadPreset(type) {
     animations['Idle'].keyframes[40] = JSON.parse(JSON.stringify(animations['Idle'].keyframes[0]));
   }
   selectedBoneId = bones[2] ? bones[2].id : bones[0].id;
+  const slidersBox = document.getElementById('peRigSlidersList');
+  if (slidersBox) slidersBox.innerHTML = '';
   renderOutline(); updateInspector(); drawStage(); drawRuler();
+  if (typeof pushHistory === 'function') pushHistory();
 }
-
 // 3. CINEMÁTICA E RENDERIZAÇÃO
 function computeWorldTransforms(boneList = bones) {
   const world = {}, byId = {};
@@ -552,6 +554,7 @@ window.addEventListener('mousemove', e => {
   } else if (currentTool === 'length') {
     bone.length = Math.max(5, Math.round(Math.hypot(pt.x - initialBoneState.world.startX, pt.y - initialBoneState.world.startY)));
   }
+  if (typeof syncMirroredBonePose === 'function') syncMirroredBonePose(bone);
   if (autoKey) addKeyframeAt(currentFrame);
   updateInspector();
   drawStage();
@@ -657,6 +660,7 @@ function addChildBone() {
   renderOutline();
   updateInspector();
   drawStage();
+  pushHistory();
 }
 
 function deleteSelectedBone() {
@@ -665,6 +669,7 @@ function deleteSelectedBone() {
   selectedBoneId = bones[0].id;
   renderOutline();
   drawStage();
+  pushHistory();
 }
 
 // 6. TIMELINE E KEYFRAMES
@@ -1265,6 +1270,12 @@ function applyHistorySnapshot(jsonStr) {
     }
     return b;
   });
+
+  if (!bones.some(b => b.id === selectedBoneId)) {
+    selectedBoneId = bones[bones.length - 1]?.id || bones[0]?.id || null;
+  }
+  const slidersBox = document.getElementById('peRigSlidersList');
+  if (slidersBox) slidersBox.innerHTML = '';
 
   currentAnimName = state.currentAnimName;
   document.getElementById('animSelect').value = currentAnimName;

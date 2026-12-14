@@ -1,33 +1,51 @@
 // ==========================================
-// 1. EXPORTADOR DE GIF ANIMADO (LOCAL + FALLBACK)
+// 1. EXPORTADOR DE GIF ANIMADO (100% BLINDADO)
 // ==========================================
 function exportAnimatedGIF() {
-  const total = animations[currentAnimName].totalFrames;
-  const size = 256;
-  const delayCs = Math.max(2, Math.round(100 / fps));
+  try {
+    if (!animations || !animations[currentAnimName]) {
+      alert('Nenhuma animação ativa para exportar.');
+      return;
+    }
 
-  const framesRGBA = [];
-  for (let f = 0; f <= total; f++) {
-    const c = renderFrameToOffscreen(f, size);
-    const data = c.getContext('2d').getImageData(0, 0, size, size).data;
-    framesRGBA.push(data);
+    const total = animations[currentAnimName].totalFrames;
+    const size = 320;
+    const delayCs = Math.max(2, Math.round(100 / (fps || 24)));
+
+    const framesRGBA = new Array();
+    for (let f = 0; f <= total; f++) {
+      const c = renderFrameToOffscreen(f, size);
+      const data = c.getContext('2d').getImageData(0, 0, size, size).data;
+      framesRGBA.push(data);
+    }
+
+    const gifBytes = encodeGIF89a(framesRGBA, size, size, delayCs);
+    const blob = new Blob([gifBytes], { type: 'image/gif' });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement('a');
+    a.style.display = 'none';
+    a.href = url;
+    a.download = `${currentAnimName.replace(' (AB)', '')}.gif`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 500);
+  } catch (err) {
+    alert('Erro ao gerar GIF: ' + err.message);
   }
-
-  const gifBytes = encodeGIF89a(framesRGBA, size, size, delayCs);
-  const blob = new Blob([gifBytes], { type: 'image/gif' });
-  const a = document.createElement('a');
-  a.download = `${currentAnimName.replace(' (AB)', '')}.gif`;
-  a.href = URL.createObjectURL(blob);
-  a.click();
 }
 
 function encodeGIF89a(frames, width, height, delayCs) {
-  const out = [];
+  const out = new Array();
   const writeStr = s => { for (let i = 0; i < s.length; i++) out.push(s.charCodeAt(i)); };
   const writeU16 = v => { out.push(v & 0xff, (v >> 8) & 0xff); };
 
-  // Índice 0 reservado para transparência; índices 1..216 = cubo RGB 6x6x6 alinhado
-  const palette =;
+  // Índice 0 = Transparente (3 bytes); Índices 1..216 = Cubo RGB 6x6x6
+  const palette = new Array();
+  palette.push(0, 0, 0);
   for (let r = 0; r < 6; r++) {
     for (let g = 0; g < 6; g++) {
       for (let b = 0; b < 6; b++) {
@@ -62,9 +80,9 @@ function encodeGIF89a(frames, width, height, delayCs) {
       if (rgba[i + 3] < 128) {
         indices[p] = 0;
       } else {
-        const r = Math.round(rgba[i] / 51);
-        const g = Math.round(rgba[i + 1] / 51);
-        const b = Math.round(rgba[i + 2] / 51);
+        const r = Math.min(5, Math.max(0, Math.round(rgba[i] / 51)));
+        const g = Math.min(5, Math.max(0, Math.round(rgba[i + 1] / 51)));
+        const b = Math.min(5, Math.max(0, Math.round(rgba[i + 2] / 51)));
         indices[p] = 1 + r * 36 + g * 6 + b;
       }
     }
@@ -98,7 +116,7 @@ function lzwEncode(indices, minCodeSize) {
     nextCode = endCode + 1;
   };
 
-  const bytes = [];
+  const bytes = new Array();
   let bitBuf = 0, bitCount = 0;
   const emit = code => {
     bitBuf |= (code << bitCount);
