@@ -654,6 +654,39 @@ BB.exportStandaloneHTML = function (target = "HTML5") {
   if (!isMobile && cleanProject.uiScreens && cleanProject.uiScreens.world_ui) {
     cleanProject.uiScreens.world_ui = cleanProject.uiScreens.world_ui.filter(u => !["left", "right", "jump", "shoot"].includes(u.action));
   }
+  if (!isMobile && cleanProject.uiScreens && cleanProject.uiScreens.main_menu) {
+    const kLeft = document.getElementById("ctrl-left")?.value || "ArrowLeft";
+    const kRight = document.getElementById("ctrl-right")?.value || "ArrowRight";
+    const kJump = document.getElementById("ctrl-jump")?.value || "Space";
+    const kShoot = document.getElementById("ctrl-shoot")?.value || "KeyZ";
+    const startBtn = cleanProject.uiScreens.main_menu.find(u => u.action === "start") || { x: 400, y: 275 };
+    cleanProject.uiScreens.main_menu.push(
+      {
+        id: "mm_controls_1",
+        type: "label",
+        text: `CONTROLES: [${kLeft} / ${kRight}] Mover  •  [Shift] Correr`,
+        action: "none",
+        x: startBtn.x,
+        y: startBtn.y + 56,
+        w: 520,
+        h: 24,
+        fontSize: 13,
+        color: "#f39c12"
+      },
+      {
+        id: "mm_controls_2",
+        type: "label",
+        text: `[${kJump}] Pular  •  [${kShoot}] Atirar  •  [R] Reiniciar`,
+        action: "none",
+        x: startBtn.x,
+        y: startBtn.y + 78,
+        w: 520,
+        h: 24,
+        fontSize: 13,
+        color: "#dcdcdc"
+      }
+    );
+  }
   const title = BB.project.name || "Buildbox Game";
   const suffix = isMobile ? "_mobile.html" : "_pc.html";
 
