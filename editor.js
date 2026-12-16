@@ -874,5 +874,166 @@ const BB = {
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = (this.project.name || "project") + ".bbdoc.json"; a.click();
   }
 };
+// =========================================================
+// CREATOR WIZARD: TODOS OS 38 TEMPLATES DO BUILDBOX 2.11
+// =========================================================
+BB.selectedTemplate = "Platformer";
+
+BB.templatesList = [
+  { id: "Default Portrait", cat: "runner", bg: "#ff1744", fg: "#111111", accent: "#ffffff", grav: 0.65, jump: 13, spd: 4.5, autoRun: true },
+  { id: "Default Landscape", cat: "platformer", bg: "#181828", fg: "#ff2e63", accent: "#08d9d6", grav: 0.65, jump: 13, spd: 4.5 },
+  { id: "Advanced Sample Game", cat: "shooter", bg: "#3b5224", fg: "#f39c12", accent: "#e74c3c", grav: 0, jump: 8, spd: 5 },
+  { id: "360 Shooter", cat: "shooter", bg: "#0d1b2a", fg: "#f39c12", accent: "#ff4757", grav: 0, jump: 8, spd: 5 },
+  { id: "Around The World", cat: "gravity", bg: "#1b4332", fg: "#52b788", accent: "#ffffff", grav: 0.35, jump: 11, spd: 5, autoRun: true },
+  { id: "Avoidance", cat: "avoid", bg: "#004b23", fg: "#70e000", accent: "#9d4edd", grav: 0, jump: 9, spd: 5.5 },
+  { id: "Basketball", cat: "bounce", bg: "#0b2545", fg: "#38b000", accent: "#ff9e00", grav: 0.55, jump: 14, spd: 4.5 },
+  { id: "Break The Chain", cat: "flappy", bg: "#00509d", fg: "#fdc500", accent: "#ffffff", grav: 0.45, jump: 9.5, spd: 4.5, autoRun: true },
+  { id: "Dogfight", cat: "shooter", bg: "#2b2d42", fg: "#4cc9f0", accent: "#f72585", grav: 0, jump: 8, spd: 5.5 },
+  { id: "Downward Bounce", cat: "bounce", bg: "#ff4d6d", fg: "#111111", accent: "#ffffff", grav: 0.6, jump: 13, spd: 5, autoRun: true },
+  { id: "Fall Buttons", cat: "platformer", bg: "#00b4d8", fg: "#90e0ef", accent: "#ffbe0b", grav: 0.65, jump: 13, spd: 4.5 },
+  { id: "Fall Switch", cat: "gravity", bg: "#d90429", fg: "#edf2f4", accent: "#2b2d42", grav: 0.55, jump: 12, spd: 5, autoRun: true },
+  { id: "Flappy", cat: "flappy", bg: "#2d6a4f", fg: "#74c69d", accent: "#ffbe0b", grav: 0.45, jump: 9.5, spd: 4.5, autoRun: true },
+  { id: "Gravity Runner", cat: "gravity", bg: "#3d348b", fg: "#f7b801", accent: "#f18701", grav: 0.6, jump: 12, spd: 5.5, autoRun: true },
+  { id: "Gravity Portal", cat: "gravity", bg: "#1d3557", fg: "#a8dadc", accent: "#e63946", grav: 0.55, jump: 12, spd: 5, autoRun: true },
+  { id: "Impossible", cat: "runner", bg: "#ffb703", fg: "#023047", accent: "#fb8500", grav: 0.75, jump: 13.5, spd: 6, autoRun: true },
+  { id: "Iso Cubes", cat: "runner", bg: "#606c38", fg: "#dda15e", accent: "#fefae0", grav: 0.65, jump: 13, spd: 5, autoRun: true },
+  { id: "Iso Jump", cat: "runner", bg: "#0077b6", fg: "#90e0ef", accent: "#ffffff", grav: 0.65, jump: 13, spd: 5, autoRun: true },
+  { id: "Iso Jump Slide", cat: "runner", bg: "#03045e", fg: "#00b4d8", accent: "#ff0055", grav: 0.65, jump: 13, spd: 5.5, autoRun: true },
+  { id: "Jetpack", cat: "flappy", bg: "#f4a261", fg: "#e76f51", accent: "#264653", grav: 0.42, jump: 9.5, spd: 5, autoRun: true },
+  { id: "Jumping", cat: "bounce", bg: "#5a189a", fg: "#ff9e00", accent: "#ffffff", grav: 0.55, jump: 14.5, spd: 5 },
+  { id: "Jump Tower", cat: "bounce", bg: "#081c15", fg: "#52b788", accent: "#d8f3dc", grav: 0.58, jump: 14, spd: 5 },
+  { id: "Jump Trap", cat: "runner", bg: "#e85d04", fg: "#370617", accent: "#ffba08", grav: 0.7, jump: 13, spd: 5.5, autoRun: true },
+  { id: "Lock Star", cat: "avoid", bg: "#588157", fg: "#dad7cd", accent: "#f39c12", grav: 0, jump: 10, spd: 5 },
+  { id: "Mini Stages", cat: "platformer", bg: "#003049", fg: "#00f5d4", accent: "#f77f00", grav: 0.65, jump: 13, spd: 4.5 },
+  { id: "Motocross", cat: "racing", bg: "#ff5400", fg: "#240046", accent: "#ffbd00", grav: 0.6, jump: 12.5, spd: 6.5, autoRun: true },
+  { id: "Pinball", cat: "bounce", bg: "#a8dadc", fg: "#457b9d", accent: "#e63946", grav: 0.5, jump: 15, spd: 5.5 },
+  { id: "Pivot Duel", cat: "avoid", bg: "#10002b", fg: "#00bbf9", accent: "#f15bb5", grav: 0, jump: 10, spd: 5 },
+  { id: "Platformer", cat: "platformer", bg: "#d90429", fg: "#2b2d42", accent: "#ffffff", grav: 0.65, jump: 13, spd: 4.5 },
+  { id: "Racing", cat: "racing", bg: "#22223b", fg: "#4a4e69", accent: "#f2e9e4", grav: 0.55, jump: 12, spd: 7, autoRun: true },
+  { id: "Ring Wall", cat: "avoid", bg: "#1b263b", fg: "#e63946", accent: "#2ec4b6", grav: 0, jump: 10, spd: 5 },
+  { id: "Runner", cat: "runner", bg: "#ef233c", fg: "#2b2d42", accent: "#ffffff", grav: 0.7, jump: 13.5, spd: 6, autoRun: true },
+  { id: "Rush Ball", cat: "runner", bg: "#3c096c", fg: "#9d4edd", accent: "#ffffff", grav: 0.65, jump: 13, spd: 6, autoRun: true },
+  { id: "Shape War", cat: "shooter", bg: "#14213d", fg: "#fca311", accent: "#e5e5e5", grav: 0, jump: 9, spd: 5 },
+  { id: "Shooting Runner", cat: "shooter", bg: "#2a9d8f", fg: "#e9c46a", accent: "#ffffff", grav: 0.6, jump: 12.5, spd: 5.5, autoRun: true },
+  { id: "Side Shooter", cat: "shooter", bg: "#7209b7", fg: "#4cc9f0", accent: "#f72585", grav: 0, jump: 9, spd: 5 },
+  { id: "Square Stacker", cat: "bounce", bg: "#f4d58d", fg: "#001427", accent: "#bf0603", grav: 0.6, jump: 13, spd: 4.5 },
+  { id: "Stage Clear", cat: "platformer", bg: "#001d3d", fg: "#003566", accent: "#ffd60a", grav: 0.65, jump: 13, spd: 4.5 },
+  { id: "Sticky Jump", cat: "bounce", bg: "#70e000", fg: "#004b23", accent: "#111111", grav: 0.55, jump: 14, spd: 5 },
+  { id: "Swipeboard", cat: "avoid", bg: "#2b2d42", fg: "#8d99ae", accent: "#ef233c", grav: 0, jump: 9, spd: 5.5 },
+  { id: "Switch Twitch", cat: "gravity", bg: "#e07a5f", fg: "#3d405b", accent: "#81b29a", grav: 0.55, jump: 12, spd: 5, autoRun: true },
+  { id: "Wall Jump", cat: "bounce", bg: "#006d77", fg: "#83c5be", accent: "#e29578", grav: 0.55, jump: 13.5, spd: 5 },
+  { id: "Wall Reverse", cat: "runner", bg: "#0096c7", fg: "#023e8a", accent: "#ffbe0b", grav: 0.65, jump: 13, spd: 5.5, autoRun: true },
+  { id: "ZigZag", cat: "runner", bg: "#f77f00", fg: "#d62828", accent: "#fcbf49", grav: 0.6, jump: 12.5, spd: 5.5, autoRun: true },
+  { id: "Empty Portrait Game", cat: "empty", bg: "#1e1e1e", fg: "#2ecc71", accent: "#ffffff", grav: 0.65, jump: 13, spd: 4.5 },
+  { id: "Empty Landscape Game", cat: "empty", bg: "#1e1e1e", fg: "#2ecc71", accent: "#ffffff", grav: 0.65, jump: 13, spd: 4.5 }
+];
+
+BB.openCreator = function () {
+  const grid = document.getElementById("creator-templates-grid");
+  grid.innerHTML = "";
+  this.templatesList.forEach(tpl => {
+    const card = document.createElement("div");
+    const active = tpl.id === this.selectedTemplate;
+    card.style.cssText = `cursor:pointer;background:#262626;border:2px solid ${active ? "#f39c12" : "#333"};border-radius:4px;padding:5px;text-align:center;`;
+    card.innerHTML = `
+      <div style="height:64px;border-radius:3px;background:${tpl.bg};position:relative;overflow:hidden;margin-bottom:5px;">
+        <div style="position:absolute;bottom:0;left:0;right:0;height:18px;background:${tpl.fg};"></div>
+        <div style="position:absolute;bottom:22px;left:28%;width:16px;height:16px;border-radius:50%;background:${tpl.accent};"></div>
+        <div style="position:absolute;top:14px;right:22%;width:14px;height:14px;background:${tpl.fg};transform:rotate(45deg);"></div>
+        <span style="position:absolute;top:3px;left:5px;color:#f39c12;font-size:10px;">★</span>
+      </div>
+      <div style="font-size:10px;color:${active ? "#f39c12" : "#ddd"};font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${tpl.id}</div>
+    `;
+    card.onclick = () => {
+      this.selectedTemplate = tpl.id;
+      document.getElementById("cr-selected-label").textContent = tpl.id;
+      if (document.getElementById("cr-name").value === "Untitled") document.getElementById("cr-name").value = tpl.id;
+      this.openCreator();
+    };
+    grid.appendChild(card);
+  });
+  this.openModal("modal-creator");
+};
+
+BB.createFromTemplate = function () {
+  const tpl = this.templatesList.find(t => t.id === this.selectedTemplate) || this.templatesList[0];
+  const gameName = document.getElementById("cr-name").value.trim() || tpl.id;
+  const isEndless = document.getElementById("cr-endaction").value === "endless";
+  const isMulti = document.getElementById("cr-gametype").value === "multi";
+  const hasPause = document.getElementById("cr-menu-pause").checked;
+
+  this.saveHistory();
+  this.project.name = gameName;
+  this.project.templateCat = tpl.cat;
+  this.project.autoRun = Boolean(tpl.autoRun);
+  this.project.endless = isEndless;
+  this.project.world.gravityY = tpl.grav;
+  this.project.parallax = [
+    { name: "Layer 1 (Sky)", speed: 0.15, color: tpl.bg, sprite: null },
+    { name: "Layer 2 (Mid)", speed: 0.35, color: tpl.fg, sprite: null },
+    { name: "Layer 3 (Near)", speed: 0.60, color: tpl.accent, sprite: null }
+  ];
+
+  // Atualiza Nós do Mind Map se Multi World estiver selecionado
+  if (isMulti) {
+    this.project.mindMapNodes = [
+      { id: "start", title: "Start (Main Menu UI)", type: "ui", x: 90, y: 190, outputs: ["world1", "world2"] },
+      { id: "world1", title: "World 1", type: "world", x: 340, y: 120, outputs: ["ui_game"] },
+      { id: "world2", title: "World 2", type: "world", x: 340, y: 260, outputs: ["ui_game"] },
+      { id: "ui_game", title: "World UI", type: "ui", x: 600, y: 190, outputs: [] }
+    ];
+  }
+
+  // Atualiza Título e Pause na UI
+  const titleEl = this.project.uiScreens.main_menu.find(u => u.id === "mm_title");
+  if (titleEl) titleEl.text = gameName.toUpperCase();
+  if (!hasPause) {
+    this.project.uiScreens.world_ui = this.project.uiScreens.world_ui.filter(u => u.action !== "pause");
+  }
+
+  // Gera entidades específicas conforme a categoria do template escolhido
+  const ents = [
+    { id: "p_" + Date.now(), type: "character", name: "Player", x: 110, y: 240, w: 36, h: 36, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "circle", color: tpl.accent, sprite: null, jumpForce: tpl.jump, moveSpeed: tpl.spd, anims: { idle: [], walk: [], run: [], jump: [], attack: [], die: [] }, animFps: 10 }
+  ];
+
+  if (tpl.cat === "empty") {
+    ents.push({ id: "g1", type: "platform", name: "Ground", x: 400, y: 410, w: 760, h: 40, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "polygon", color: tpl.fg, sprite: null });
+  } else if (tpl.cat === "flappy") {
+    ents.push({ id: "g_bot", type: "platform", name: "Floor", x: 900, y: 435, w: 1800, h: 30, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "polygon", color: tpl.fg, sprite: null });
+    for (let x = 360; x <= 1560; x += 280) {
+      const gapY = 160 + (x % 3) * 45;
+      ents.push({ id: "pipe_t_" + x, type: "enemy", name: "Top Obstacle", x, y: gapY - 150, w: 46, h: 180, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "polygon", color: tpl.fg, sprite: null });
+      ents.push({ id: "pipe_b_" + x, type: "enemy", name: "Bottom Obstacle", x, y: gapY + 170, w: 46, h: 180, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "polygon", color: tpl.fg, sprite: null });
+      ents.push({ id: "c_" + x, type: "coin", name: "Star", x, y: gapY + 10, w: 22, h: 22, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "circle", color: "#f1c40f", sprite: null, points: 10 });
+    }
+  } else if (tpl.cat === "shooter" || tpl.cat === "avoid") {
+    ents.push({ id: "g_top", type: "platform", name: "Ceiling", x: 900, y: 15, w: 1800, h: 24, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "polygon", color: tpl.fg, sprite: null });
+    ents.push({ id: "g_bot", type: "platform", name: "Floor", x: 900, y: 435, w: 1800, h: 24, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "polygon", color: tpl.fg, sprite: null });
+    for (let x = 380; x <= 1580; x += 240) {
+      ents.push({ id: "en_" + x, type: "enemy", name: "Ship Enemy", x, y: 110 + (x % 220), w: 36, h: 36, rot: 0, velY: 2, shootsBack: tpl.cat === "shooter", shootInterval: 95, scaleX: 1, scaleY: 1, opacity: 1, shape: "polygon", color: "#e74c3c", sprite: null });
+      ents.push({ id: "cn_" + x, type: "coin", name: "Energy Orb", x: x + 110, y: 225, w: 22, h: 22, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "circle", color: "#f1c40f", sprite: null, points: 15 });
+    }
+  } else {
+    ents.push({ id: "g_main", type: "platform", name: "Main Track", x: 900, y: 410, w: 1800, h: 40, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "polygon", color: tpl.fg, sprite: null });
+    for (let x = 320; x <= 1520; x += 260) {
+      ents.push({ id: "pl_" + x, type: "platform", name: "Step " + x, x, y: 300 - (x % 2) * 55, w: 130, h: 22, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "polygon", color: tpl.fg, sprite: null });
+      ents.push({ id: "sp_" + x, type: "enemy", name: "Hazard", x: x + 130, y: 374, w: 32, h: 32, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "polygon", color: "#e74c3c", sprite: null });
+      ents.push({ id: "co_" + x, type: "coin", name: "Coin", x, y: 255 - (x % 2) * 55, w: 22, h: 22, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "circle", color: "#f1c40f", sprite: null, points: 10 });
+    }
+  }
+
+  ents.push({ id: "end_" + Date.now(), type: "portal", name: isEndless ? "Loop Portal" : "Stage Clear Portal", x: 1720, y: 345, w: 40, h: 70, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "polygon", color: "#9b59b6", sprite: null });
+
+  this.project.scenes = [{ name: "Start", width: 1800, entities: ents }];
+  this.project.currentSceneIndex = 0;
+  this.panX = 0;
+  document.getElementById("project-title").textContent = gameName;
+  document.getElementById("preview-title").textContent = gameName;
+  this.closeModal("modal-creator");
+  this.switchMode("scene");
+  this.refreshAll();
+};
+
+
 
 window.addEventListener("DOMContentLoaded", () => BB.init());

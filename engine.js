@@ -322,7 +322,10 @@ const BBEngine = {
     const isRunning = this.keys["ShiftLeft"] || this.keys["ShiftRight"];
     const speed = p.moveSpeed * (isRunning ? 1.55 : 1);
 
-    if (this.keys[leftKey] || this.keys["KeyA"] || this.touchState.left) {
+    const cat = BB.project.templateCat || "platformer";
+    if (BB.project.autoRun) {
+      p.vx = speed; this.facing = 1;
+    } else if (this.keys[leftKey] || this.keys["KeyA"] || this.touchState.left) {
       p.vx = -speed; this.facing = -1;
     } else if (this.keys[rightKey] || this.keys["KeyD"] || this.touchState.right) {
       p.vx = speed; this.facing = 1;
@@ -330,14 +333,25 @@ const BBEngine = {
       p.vx *= world.friction;
     }
 
-    // Pulo simples ou Pulo Duplo (Double Jump Power-Up)
     const jumpDown = Boolean(this.keys[jumpKey] || this.keys["ArrowUp"] || this.keys["KeyW"] || this.touchState.jump);
-    if (jumpDown && !this.jumpPressedPrev && this.jumpsLeft > 0) {
-      p.vy = -p.jumpForce;
-      p.grounded = false;
-      this.jumpsLeft--;
-      BBSound.play("jump");
-      this.spawnParticles(p.x, p.y + p.h / 2, this.activePower === "double_jump" ? "#00e5ff" : "#ffffff", 8);
+    if (cat === "flappy") {
+      if (jumpDown && !this.jumpPressedPrev) {
+        p.vy = -p.jumpForce;
+        BBSound.play("jump");
+        this.spawnParticles(p.x, p.y + p.h / 2, "#ffffff", 6);
+      }
+    } else if (cat === "shooter" || cat === "avoid") {
+      if (jumpDown) p.vy = -speed;
+      else if (this.keys["ArrowDown"] || this.keys["KeyS"]) p.vy = speed;
+      else p.vy *= 0.85;
+    } else {
+      if (jumpDown && !this.jumpPressedPrev && this.jumpsLeft > 0) {
+        p.vy = -p.jumpForce;
+        p.grounded = false;
+        this.jumpsLeft--;
+        BBSound.play("jump");
+        this.spawnParticles(p.x, p.y + p.h / 2, this.activePower === "double_jump" ? "#00e5ff" : "#ffffff", 8);
+      }
     }
     this.jumpPressedPrev = jumpDown;
 
