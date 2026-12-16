@@ -16,8 +16,51 @@ const BB = {
   history: [],
   redoStack: [],
 
+  getViewportSize() {
+    const isPort = (this.project.orientation || "landscape") === "portrait";
+    return isPort ? { w: 450, h: 800 } : { w: 800, h: 450 };
+  },
+
+  setOrientation(val) {
+    this.project.orientation = val;
+    const vp = this.getViewportSize();
+    const gc = document.getElementById("game-canvas");
+    if (gc) { gc.width = vp.w; gc.height = vp.h; }
+
+    // Reposiciona automaticamente os botões da UI para caber na tela vertical ou horizontal
+    if (val === "portrait") {
+      this.project.uiScreens.main_menu = [
+        { id: "mm_title", type: "label", text: (this.project.name || "GAME").toUpperCase(), action: "none", x: 225, y: 240, w: 360, h: 60, fontSize: 44, color: "#dcdcdc" },
+        { id: "mm_start", type: "nav_button", text: "START", action: "start", x: 225, y: 420, w: 200, h: 56, fontSize: 22, color: "#7f8c8d" },
+        { id: "mm_audio", type: "audio_button", text: "♪", action: "audio", x: 405, y: 45, w: 42, h: 42, fontSize: 18, color: "#7f8c8d" }
+      ];
+      this.project.uiScreens.world_ui = [
+        { id: "wu_left", type: "touch_button", text: "◀", action: "left", x: 55, y: 740, w: 68, h: 60, fontSize: 22, color: "#7f8c8d" },
+        { id: "wu_right", type: "touch_button", text: "▶", action: "right", x: 140, y: 740, w: 68, h: 60, fontSize: 22, color: "#7f8c8d" },
+        { id: "wu_shoot", type: "action_button", text: "⚡", action: "shoot", x: 310, y: 740, w: 66, h: 60, fontSize: 20, color: "#e67e22" },
+        { id: "wu_jump", type: "action_button", text: "▲", action: "jump", x: 395, y: 740, w: 66, h: 60, fontSize: 22, color: "#7f8c8d" },
+        { id: "wu_pause", type: "nav_button", text: "❚❚", action: "pause", x: 410, y: 34, w: 38, h: 34, fontSize: 14, color: "#555555" }
+      ];
+    } else {
+      this.project.uiScreens.main_menu = [
+        { id: "mm_title", type: "label", text: (this.project.name || "GAME").toUpperCase(), action: "none", x: 400, y: 155, w: 260, h: 60, fontSize: 54, color: "#dcdcdc" },
+        { id: "mm_start", type: "nav_button", text: "START", action: "start", x: 400, y: 275, w: 190, h: 52, fontSize: 22, color: "#7f8c8d" },
+        { id: "mm_audio", type: "audio_button", text: "♪", action: "audio", x: 740, y: 45, w: 42, h: 42, fontSize: 18, color: "#7f8c8d" }
+      ];
+      this.project.uiScreens.world_ui = [
+        { id: "wu_left", type: "touch_button", text: "◀", action: "left", x: 65, y: 390, w: 64, h: 56, fontSize: 22, color: "#7f8c8d" },
+        { id: "wu_right", type: "touch_button", text: "▶", action: "right", x: 145, y: 390, w: 64, h: 56, fontSize: 22, color: "#7f8c8d" },
+        { id: "wu_shoot", type: "action_button", text: "⚡", action: "shoot", x: 645, y: 390, w: 62, h: 56, fontSize: 20, color: "#e67e22" },
+        { id: "wu_jump", type: "action_button", text: "▲", action: "jump", x: 725, y: 390, w: 62, h: 56, fontSize: 22, color: "#7f8c8d" },
+        { id: "wu_pause", type: "nav_button", text: "❚❚", action: "pause", x: 755, y: 32, w: 38, h: 34, fontSize: 14, color: "#555555" }
+      ];
+    }
+    this.draw();
+  },
+
   project: {
     name: "Platformer",
+    orientation: "landscape",
     world: {
       gravityX: 0,
       gravityY: 0.65,
@@ -27,8 +70,19 @@ const BB = {
       scoreMultiplier: 1,
       lives: 3
     },
+    weather: { type: "none", intensity: 45 }, // 'none' | 'rain' | 'snow' | 'embers'
+    particleCfg: { color: "#f39c12", count: 18, size: 4, speed: 4, gravity: 0.15 },
+    shop: {
+      equipped: "skin_default",
+      skins: [
+        { id: "skin_default", name: "Classic White", price: 0, color: "#ffffff", unlocked: true },
+        { id: "skin_gold", name: "Golden Hero", price: 50, color: "#f1c40f", unlocked: false },
+        { id: "skin_cyber", name: "Cyber Neon", price: 120, color: "#00e5ff", unlocked: false },
+        { id: "skin_ninja", name: "Shadow Crimson", price: 250, color: "#ff2e63", unlocked: false }
+      ]
+    },
     parallax: [
-      { name: "Layer 1 (Clouds)", speed: 0.15, color: "#2c3e50", sprite: null },
+      { name: "Layer 1 (Clouds / Sky)", speed: 0.15, color: "#2c3e50", sprite: null },
       { name: "Layer 2 (Far Mountains)", speed: 0.35, color: "#34495e", sprite: null },
       { name: "Layer 3 (Near Hills)", speed: 0.60, color: "#1e8449", sprite: null }
     ],
@@ -421,21 +475,38 @@ const BB = {
 
     const ent = this.getSelectedEntity();
     if (!ent) {
+      const wCfg = this.project.weather || { type: "none", intensity: 45 };
       const pLayers = this.project.parallax.map((ly, i) => `
-        <div style="background:#222;padding:6px;border-radius:3px;margin-bottom:6px;border:1px solid #3a3a3a;">
-          <div style="font-weight:bold;color:#f39c12;margin-bottom:4px;">${ly.name}</div>
+        <div style="background:#222;padding:7px;border-radius:3px;margin-bottom:8px;border:1px solid #3a3a3a;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+            <span style="font-weight:bold;color:#f39c12;font-size:11px;">${ly.name}</span>
+            ${ly.sprite ? `<button onclick="BB.clearParallaxImg(${i})" style="background:#8e2424;border:none;color:#fff;padding:1px 6px;border-radius:2px;cursor:pointer;font-size:10px;">✕ Remover</button>` : ""}
+          </div>
+          ${ly.sprite ? `<div style="height:36px;margin-bottom:5px;border:1px solid #444;border-radius:2px;background:url('${ly.sprite}') center/cover;"></div>` : ""}
           <div class="prop-row"><label>Speed</label><input type="number" step="0.05" value="${ly.speed}" onchange="BB.project.parallax[${i}].speed=parseFloat(this.value)"></div>
-          <div class="prop-row"><label>Tint</label><input type="color" value="${ly.color}" onchange="BB.project.parallax[${i}].color=this.value;BB.draw()"></div>
-          <label class="file-btn" style="padding:3px;font-size:11px;">Importar .PNG Camada ${i+1}<input type="file" accept="image/*" hidden onchange="BB.importParallaxImg(event,${i})"></label>
+          <div class="prop-row"><label>Color</label><input type="color" value="${ly.color}" onchange="BB.project.parallax[${i}].color=this.value;BB.draw()"></div>
+          <label class="file-btn" style="padding:4px;font-size:11px;display:block;margin-top:4px;">
+            🖼 Escolher Imagem (${ly.sprite ? "Trocar" : "Selecionar"})
+            <input type="file" accept="image/*" hidden onchange="BB.importParallaxImg(event,${i})">
+          </label>
         </div>`).join("");
 
       box.innerHTML = `
         <div class="prop-group">
-          <h4>Scene Settings (${sc.name})</h4>
+          <h4>Scene &amp; Weather (${sc.name})</h4>
           <div class="prop-row"><label>Scene Width</label><input type="number" step="100" min="800" value="${sc.width || 1200}" onchange="BB.updateSceneWidth(parseInt(this.value))"></div>
+          <div class="prop-row"><label>Weather FX</label>
+            <select onchange="BB.project.weather.type=this.value;BB.draw()">
+              <option value="none" ${wCfg.type==="none"?"selected":""}>None (Limpo)</option>
+              <option value="rain" ${wCfg.type==="rain"?"selected":""}>Rain (Chuva)</option>
+              <option value="snow" ${wCfg.type==="snow"?"selected":""}>Snow (Neve)</option>
+              <option value="embers" ${wCfg.type==="embers"?"selected":""}>Embers (Brasas)</option>
+            </select>
+          </div>
+          <div class="prop-row"><label>Intensity</label><input type="number" min="10" max="150" value="${wCfg.intensity}" onchange="BB.project.weather.intensity=parseInt(this.value)||45"></div>
         </div>
         <div class="prop-group">
-          <h4>Parallax Background Layers</h4>
+          <h4>Parallax Image Layers</h4>
           ${pLayers}
         </div>`;
       return;
@@ -548,15 +619,15 @@ const BB = {
     if (this.mode === "mindmap") { this.drawMindMap(ctx); return; }
     if (this.mode === "ui") { this.drawUIEditor(ctx); return; }
 
-    const sc = this.getCurrentScene(), sceneW = sc.width || 800;
+    const sc = this.getCurrentScene(), vp = this.getViewportSize(), sceneW = Math.max(vp.w, sc.width || 800);
     ctx.save();
     ctx.translate(this.panX, this.panY);
     ctx.scale(this.zoomLevel, this.zoomLevel);
 
     this.drawParallaxPreview(ctx, sceneW);
 
-    ctx.strokeStyle = "#f39c12"; ctx.setLineDash([6, 4]); ctx.strokeRect(0, 0, sceneW, 450); ctx.setLineDash([]);
-    ctx.strokeStyle = "#666"; ctx.lineWidth = 2; ctx.strokeRect(0, 0, 800, 450);
+    ctx.strokeStyle = "#f39c12"; ctx.setLineDash([6, 4]); ctx.strokeRect(0, 0, sceneW, vp.h); ctx.setLineDash([]);
+    ctx.strokeStyle = "#666"; ctx.lineWidth = 2; ctx.strokeRect(0, 0, vp.w, vp.h);
 
     sc.entities.forEach(ent => {
       ctx.save();
@@ -645,9 +716,9 @@ const BB = {
   },
 
   drawUIEditor(ctx) {
-    const ox = 40, oy = 30;
-    ctx.fillStyle = "#2a2f36"; ctx.fillRect(ox, oy, 800, 450);
-    ctx.strokeStyle = "#666"; ctx.strokeRect(ox, oy, 800, 450);
+    const ox = 40, oy = 30, vp = this.getViewportSize();
+    ctx.fillStyle = "#2a2f36"; ctx.fillRect(ox, oy, vp.w, vp.h);
+    ctx.strokeStyle = "#666"; ctx.strokeRect(ox, oy, vp.w, vp.h);
 
     this.getCurrentUIList().forEach(u => {
       const cx = ox + u.x, cy = oy + u.y;
@@ -1029,11 +1100,151 @@ BB.createFromTemplate = function () {
   this.panX = 0;
   document.getElementById("project-title").textContent = gameName;
   document.getElementById("preview-title").textContent = gameName;
+  const autoOrient = tpl.id.toLowerCase().includes("portrait") ? "portrait" : "landscape";
+  document.getElementById("set-orientation").value = autoOrient;
+  this.setOrientation(autoOrient);
   this.closeModal("modal-creator");
   this.switchMode("scene");
   this.refreshAll();
 };
 
+// =========================================================
+// PARALLAX REMOVE + PARTICLE EDITOR + COIN SHOP PERSISTENTE
+// =========================================================
+BB.clearParallaxImg = function (idx) {
+  this.project.parallax[idx].sprite = null;
+  this.project.parallax[idx]._img = null;
+  this.renderInspector();
+  this.draw();
+};
+
+BB.getSavedCoins = function () {
+  return parseInt(localStorage.getItem("bb_persistent_coins") || "0", 10);
+};
+
+BB.setSavedCoins = function (val) {
+  localStorage.setItem("bb_persistent_coins", String(Math.max(0, val)));
+};
+
+BB.addTestCoins = function (amount) {
+  this.setSavedCoins(this.getSavedCoins() + amount);
+  this.openShopModal();
+};
+
+BB.openShopModal = function () {
+  const savedUnlocks = JSON.parse(localStorage.getItem("bb_unlocked_skins") || '["skin_default"]');
+  const equippedId = localStorage.getItem("bb_equipped_skin") || this.project.shop.equipped || "skin_default";
+  this.project.shop.equipped = equippedId;
+
+  document.getElementById("shop-total-coins").textContent = this.getSavedCoins();
+  const grid = document.getElementById("shop-items-grid");
+  grid.innerHTML = "";
+
+  this.project.shop.skins.forEach(sk => {
+    const isUnlocked = sk.price === 0 || savedUnlocks.includes(sk.id);
+    const isEquipped = equippedId === sk.id;
+    const card = document.createElement("div");
+    card.style.cssText = `background:#1a1a1a;border:2px solid ${isEquipped ? "#f39c12" : "#333"};border-radius:4px;padding:10px;text-align:center;`;
+    card.innerHTML = `
+      <div style="width:42px;height:42px;border-radius:50%;background:${sk.color};margin:0 auto 8px;border:2px solid #555;"></div>
+      <div style="font-weight:bold;color:#fff;font-size:11px;margin-bottom:4px;">${sk.name}</div>
+      <div style="color:#f1c40f;font-size:11px;margin-bottom:8px;">${isUnlocked ? "Desbloqueado" : sk.price + " Coins"}</div>
+      <button style="width:100%;padding:5px;border:none;border-radius:3px;cursor:pointer;font-weight:bold;background:${isEquipped ? "#2ecc71" : isUnlocked ? "#f39c12" : "#444"};color:${isUnlocked ? "#111" : "#fff"};">
+        ${isEquipped ? "✓ Equipado" : isUnlocked ? "Equipar" : "Comprar"}
+      </button>
+    `;
+    card.querySelector("button").onclick = () => {
+      const coins = this.getSavedCoins();
+      if (isUnlocked) {
+        localStorage.setItem("bb_equipped_skin", sk.id);
+        this.project.shop.equipped = sk.id;
+        this.applyEquippedSkinToScene();
+        this.openShopModal();
+      } else if (coins >= sk.price) {
+        this.setSavedCoins(coins - sk.price);
+        savedUnlocks.push(sk.id);
+        localStorage.setItem("bb_unlocked_skins", JSON.stringify(savedUnlocks));
+        localStorage.setItem("bb_equipped_skin", sk.id);
+        this.project.shop.equipped = sk.id;
+        this.applyEquippedSkinToScene();
+        this.openShopModal();
+      } else {
+        alert("Moedas insuficientes! Colete mais moedas no jogo.");
+      }
+    };
+    grid.appendChild(card);
+  });
+  this.openModal("modal-shop");
+};
+
+BB.applyEquippedSkinToScene = function () {
+  const eqId = localStorage.getItem("bb_equipped_skin") || this.project.shop.equipped;
+  const skin = this.project.shop.skins.find(s => s.id === eqId);
+  if (!skin) return;
+  this.project.scenes.forEach(sc => {
+    sc.entities.forEach(e => { if (e.type === "character") e.color = skin.color; });
+  });
+  this.draw();
+};
+
+BB._ptPreviewList = [];
+BB._ptPreviewRaf = null;
+
+BB.openParticleEditor = function () {
+  const cfg = this.project.particleCfg;
+  document.getElementById("pt-color").value = cfg.color;
+  document.getElementById("pt-count").value = cfg.count;
+  document.getElementById("pt-size").value = cfg.size;
+  document.getElementById("pt-speed").value = cfg.speed;
+  document.getElementById("pt-grav").value = cfg.gravity;
+  this.openModal("modal-particles");
+  this.burstParticlePreview();
+
+  cancelAnimationFrame(this._ptPreviewRaf);
+  const loopPt = () => {
+    if (document.getElementById("modal-particles").classList.contains("hidden")) return;
+    const c = document.getElementById("particle-canvas"), ctx = c.getContext("2d");
+    ctx.fillStyle = "#181818"; ctx.fillRect(0, 0, c.width, c.height);
+    for (let i = this._ptPreviewList.length - 1; i >= 0; i--) {
+      const p = this._ptPreviewList[i];
+      p.x += p.vx; p.y += p.vy; p.vy += cfg.gravity; p.life--;
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = Math.max(0, p.life / 40);
+      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      if (p.life <= 0) this._ptPreviewList.splice(i, 1);
+    }
+    ctx.globalAlpha = 1;
+    this._ptPreviewRaf = requestAnimationFrame(loopPt);
+  };
+  loopPt();
+};
+
+BB.saveParticleCfg = function () {
+  this.project.particleCfg = {
+    color: document.getElementById("pt-color").value,
+    count: parseInt(document.getElementById("pt-count").value) || 18,
+    size: parseInt(document.getElementById("pt-size").value) || 4,
+    speed: parseFloat(document.getElementById("pt-speed").value) || 4,
+    gravity: parseFloat(document.getElementById("pt-grav").value) || 0.15
+  };
+  this.burstParticlePreview();
+};
+
+BB.burstParticlePreview = function () {
+  const cfg = this.project.particleCfg;
+  for (let i = 0; i < cfg.count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const s = 1 + Math.random() * cfg.speed;
+    this._ptPreviewList.push({
+      x: 160, y: 125,
+      vx: Math.cos(a) * s,
+      vy: Math.sin(a) * s - 1.5,
+      life: 32 + Math.random() * 14,
+      color: cfg.color,
+      size: cfg.size
+    });
+  }
+};
 
 
 window.addEventListener("DOMContentLoaded", () => BB.init());
