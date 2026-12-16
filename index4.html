@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Buildbox 2.11.0-1179 — HTML5 Edition</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- BARRA SUPERIOR DE MENU E FERRAMENTAS -->
+  <header id="topbar">
+    <div class="topbar-left">
+      <div class="bb-logo" title="Buildbox 2.11.0-1179">B</div>
+      <nav class="menubar">
+        <div class="menu-item" data-menu="file">File
+          <div class="dropdown">
+            <button onclick="BB.newProject()">New</button>
+            <button onclick="BB.openProjectDialog()">Open... <span>Ctrl+O</span></button>
+            <hr />
+            <button onclick="BB.saveProjectJSON()">Save <span>Ctrl+S</span></button>
+            <button onclick="BB.exportStandaloneHTML('HTML5')">Export HTML5 Game</button>
+            <button onclick="BB.exportStandaloneHTML('Mobile')">Export HTML5 Game Mobile</button>
+            <div class="submenu-trigger">Export <span>▸</span>
+              <div class="submenu">
+                <button onclick="BB.exportStandaloneHTML('Mobile')">HTML5 Mobile (Touch)</button>
+                <button onclick="BB.exportStandaloneHTML('iOS')">iOS</button>
+                <button onclick="BB.exportStandaloneHTML('Android')">Android</button>
+                <button onclick="BB.exportStandaloneHTML('Windows EXE')">Windows EXE</button>
+                <button onclick="BB.exportStandaloneHTML('Steam')">Steam</button>
+              </div>
+            </div>
+            <hr />
+            <button onclick="BB.openModal('modal-about')">About</button>
+          </div>
+        </div>
+        <div class="menu-item" data-menu="edit">Edit
+          <div class="dropdown">
+            <button onclick="BB.undo()">Undo <span>Ctrl+Z</span></button>
+            <button onclick="BB.redo()">Redo <span>Ctrl+Y</span></button>
+            <hr />
+            <button onclick="BB.alignScenes()">Align Scenes</button>
+            <button onclick="BB.randomizeScenes()">Randomize Scenes</button>
+          </div>
+        </div>
+        <div class="menu-item" data-menu="add">Add
+          <div class="dropdown">
+            <button onclick="BB.addEntity('character', 'Character')">Character</button>
+            <button onclick="BB.addEntity('platform', 'Platform')">Platform</button>
+            <button onclick="BB.addEntity('enemy', 'Enemy')">Enemy</button>
+            <button onclick="BB.addEntity('coin', 'Coin')">Action (Coin)</button>
+            <button onclick="BB.addEntity('portal', 'Portal')">Logic (Portal)</button>
+          </div>
+        </div>
+        <div class="menu-item" data-menu="view">View
+          <div class="dropdown">
+            <button onclick="BB.zoom(1.15)">Zoom In <span>Ctrl+=</span></button>
+            <button onclick="BB.zoom(0.85)">Zoom Out <span>Ctrl+-</span></button>
+            <button onclick="BB.resetView()">Actual Size <span>Ctrl+0</span></button>
+            <hr />
+            <button onclick="BB.toggleDebug()">Toggle Debug Mode</button>
+          </div>
+        </div>
+        <div class="menu-item">Tools
+          <div class="dropdown">
+            <button onclick="BB.removeUnused()">Remove Unused Level Objects</button>
+            <button onclick="BB.openModal('modal-font')">Font Builder</button>
+          </div>
+        </div>
+        <div class="menu-item">Help
+          <div class="dropdown">
+            <button onclick="BB.openModal('modal-help')">Manual Completo &amp; Atalhos <span>F1</span></button>
+            <button onclick="BB.openModal('modal-about')">About Buildbox HTML5</button>
+          </div>
+        </div>
+      </nav>
+    </div>
+
+    <div class="topbar-center" style="display:flex;align-items:center;gap:8px;">
+      <span id="project-title" style="margin-right:6px;font-weight:bold;">Platformer</span>
+      <button id="btn-play" class="tool-btn play-btn" onclick="BBEngine.start()" title="Preview Game (Play)">▶</button>
+      <button id="btn-debug" class="tool-btn" onclick="BB.toggleDebug()" title="Debug Collision Shapes">⬡</button>
+      <button class="tool-btn" onclick="BB.openModal('modal-font')" title="Font Builder (Aa)">Aa</button>
+      <button class="tool-btn" onclick="BB.openModal('modal-settings')" title="Project Settings">⚙</button>
+    </div>
+
+    <div class="topbar-right"></div>
+  </header>
+
+  <!-- SUB-BARRA DE NAVEGAÇÃO (MIND MAP / SCENE / UI) -->
+  <div id="subbar">
+    <div class="subbar-left">
+      <button id="btn-mindmap" class="nav-pill" onclick="BB.switchMode('mindmap')" title="Game Mind Map">☍ Mind Map</button>
+      <button id="btn-scene-view" class="nav-pill active" onclick="BB.switchMode('scene')" title="Scene Editor">❖ Scene Editor</button>
+      <button id="btn-ui-view" class="nav-pill" onclick="BB.switchMode('ui')" title="UI Screen Editor">▤ UI Editor</button>
+    </div>
+    <div class="subbar-center" style="display:flex;align-items:center;gap:8px;">
+      <span id="current-breadcrumb">▸ Level 1 — Scene Start</span>
+      <select id="ui-screen-select" class="hidden" onchange="BB.switchUIScreen(this.value)" style="background:#191919;color:#f39c12;border:1px solid #444;padding:2px 6px;border-radius:3px;">
+        <option value="main_menu">Main Menu UI</option>
+        <option value="world_ui">World UI (Touch Controls)</option>
+      </select>
+    </div>
+    <div class="subbar-right">
+      <label class="import-label" title="Importar PNG para a cena">
+        + Import PNG
+        <input type="file" id="png-importer" accept="image/*" hidden />
+      </label>
+    </div>
+  </div>
+
+  <!-- ÁREA PRINCIPAL DE TRABALHO -->
+  <main id="workspace">
+    <!-- PAINEL ESQUERDO: BIBLIOTECA DE ASSETS & OUTLINER -->
+    <aside id="left-panel">
+      <div class="search-box">
+        <input type="text" id="asset-search" placeholder="Search..." oninput="BB.filterAssets(this.value)" />
+      </div>
+
+      <div id="asset-library" class="panel-scroll">
+        <div class="asset-group">
+          <div class="group-header orange">● Characters</div>
+          <div class="asset-item" draggable="true" data-type="character" data-name="Character" onclick="BB.addEntity('character', 'Character')">
+            <span class="asset-icon circle-white"></span> Character
+          </div>
+        </div>
+
+        <div class="asset-group">
+          <div class="group-header orange">❖ Objects</div>
+          <div class="asset-item" draggable="true" data-type="platform" data-name="Platform" onclick="BB.addEntity('platform', 'Platform')">
+            <span class="asset-icon rect-green"></span> Platform
+          </div>
+          <div class="asset-item" draggable="true" data-type="enemy" data-name="Enemy" onclick="BB.addEntity('enemy', 'Enemy')">
+            <span class="asset-icon tri-red"></span> Enemy
+          </div>
+          <div class="asset-item" draggable="true" data-type="decoration" data-name="Decoration" onclick="BB.addEntity('decoration', 'Decoration')">
+            <span class="asset-icon rect-blue"></span> Decoration
+          </div>
+        </div>
+
+        <div class="asset-group">
+          <div class="group-header">◉ Actions</div>
+          <div class="asset-item" draggable="true" data-type="coin" data-name="Coin" onclick="BB.addEntity('coin', 'Coin')">
+            <span class="asset-icon circle-gold"></span> Coin
+          </div>
+        </div>
+
+        <div class="asset-group">
+          <div class="group-header orange">⊞ Logic</div>
+          <div class="asset-item" draggable="true" data-type="transform" data-name="Transform" onclick="BB.addEntity('transform', 'Transform')">
+            <span class="asset-icon logic-box">↻</span> Transform
+          </div>
+          <div class="asset-item" data-name="Checkpoint" onclick="BB.addEntity('checkpoint', 'Checkpoint')">
+            <span class="asset-icon logic-box">⚑</span> Checkpoint
+          </div>
+          <div class="asset-item" data-name="Power-Up" onclick="BB.addEntity('powerup', 'Power-Up')">
+            <span class="asset-icon circle-gold">★</span> Power-Up
+          </div>
+        </div>
+          <div class="asset-item" draggable="true" data-type="portal" data-name="Portal" onclick="BB.addEntity('portal', 'Portal')">
+            <span class="asset-icon logic-box">◎</span> Portal
+          </div>
+        </div>
+      </div>
+
+      <!-- OUTLINER DA CENA -->
+      <div id="scene-outliner">
+        <div class="outliner-header">
+          <span>▾ Game Play Layer</span>
+          <button onclick="BB.deleteSelected()" title="Excluir Selecionado">🗑</button>
+        </div>
+        <ul id="outliner-list"></ul>
+      </div>
+    </aside>
+
+    <!-- CANVAS CENTRAL (SCENE EDITOR / MIND MAP / UI EDITOR) -->
+    <section id="canvas-container">
+      <canvas id="main-canvas"></canvas>
+
+      <!-- RODA DE IMPORTAÇÃO (DROP WHEEL) -->
+      <div id="drop-wheel" class="hidden">
+        <div class="wheel-title">Import As:</div>
+        <button onclick="BB.confirmImport('character')">Character</button>
+        <button onclick="BB.confirmImport('platform')">Object (Platform)</button>
+        <button onclick="BB.confirmImport('coin')">Action (Coin)</button>
+        <button onclick="BB.confirmImport('decoration')">Decoration</button>
+        <button class="cancel" onclick="BB.cancelImport()">Cancel</button>
+      </div>
+
+      <!-- TIMELINE INFERIOR DE CENAS -->
+      <div id="scene-timeline">
+        <div id="scene-tabs"></div>
+        <button class="timeline-add" onclick="BB.addScene()" title="Adicionar Nova Cena">+ Add</button>
+        <button class="timeline-del" onclick="BB.removeScene()" title="Remover Cena Atual">- Remove</button>
+        <button id="btn-solo" class="timeline-solo" onclick="BB.toggleSolo()" title="Solo Mode">S</button>
+      </div>
+        <label class="timeline-width" title="Largura da Fase (Scrolling World)">W:
+          <input type="number" id="scene-width-input" value="1600" step="100" min="800" onchange="BB.setSceneWidth(this.value)" />
+        </label>
+        <button id="btn-solo" class="timeline-solo" onclick="BB.toggleSolo()" title="Solo Mode (Testar apenas esta cena)">S</button>
+      </div>
+    </section>
+
+    <!-- PAINEL DIREITO: INSPECTOR DE PROPRIEDADES -->
+    <aside id="right-panel">
+      <div class="inspector-title">Inspector</div>
+      <div id="inspector-content" class="panel-scroll">
+        <p class="empty-hint">Selecione um objeto na cena ou um nó no Mind Map.</p>
+      </div>
+      <div class="inspector-footer">
+        <button class="btn-full" onclick="BB.addComponentToSelected()">Add Component</button>
+      </div>
+    </aside>
+  </main>
+
+  <!-- MODAL 1: COLLISION SHAPE EDITOR -->
+  <div id="modal-shape" class="modal-overlay hidden">
+    <div class="modal-window">
+      <div class="modal-header">
+        <span>Shape Editor</span>
+        <button onclick="BB.closeModal('modal-shape')">✕</button>
+      </div>
+      <div class="modal-toolbar">
+        <select id="shape-type-select" onchange="BB.changeShapeType(this.value)">
+          <option value="polygon">Polygon</option>
+          <option value="circle">Circle</option>
+        </select>
+        <button onclick="BB.resetShape()">Reset Shape</button>
+      </div>
+      <div id="shape-warning" class="warning-banner hidden">
+        WARNING: Circle collision shapes are forced to preserve aspect ratio.
+      </div>
+      <div class="modal-body center">
+        <canvas id="shape-canvas" width="380" height="320"></canvas>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-orange" onclick="BB.closeModal('modal-shape')">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: ANIMATION EDITOR -->
+    <div id="modal-anim" class="modal-overlay hidden">
+    <div class="modal-window wide">
+      <div class="modal-header">
+        <span>Animation Box — PNG Sequence Editor</span>
+        <button onclick="BB.closeModal('modal-anim')">✕</button>
+      </div>
+      <div class="modal-toolbar">
+        <label style="color:#bbb;display:flex;align-items:center;gap:6px;">
+          Estado:
+          <select id="anim-state-select" onchange="BB.selectAnimState(this.value)">
+            <option value="idle">Idle (Parado)</option>
+            <option value="walk">Walk (Andando)</option>
+            <option value="run">Run (Correndo)</option>
+            <option value="jump">Jump (Pulando)</option>
+            <option value="attack">Attack (Atacando)</option>
+            <option value="die">Die (Morrer)</option>
+          </select>
+        </label>
+        <label class="file-btn" style="padding:4px 10px;">
+          + Importar Sequência .PNG (Múltiplos)
+          <input type="file" id="anim-seq-input" accept="image/*" multiple hidden onchange="BB.importAnimSequence(event)" />
+        </label>
+        <button onclick="BB.clearAnimSequence()" style="color:#e74c3c;">Limpar Frames</button>
+      </div>
+      <div class="modal-body split">
+        <div class="anim-canvas-box" style="display:flex;flex-direction:column;align-items:center;">
+          <canvas id="anim-canvas" width="320" height="250"></canvas>
+          <div id="anim-frame-info" style="padding:4px;font-size:11px;color:#f39c12;">Frames carregados: 0</div>
+        </div>
+        <div class="anim-props">
+          <label>FPS (Velocidade) <input type="number" min="1" max="60" id="anim-fps" value="10" onchange="BB.updateAnimPreview()" /></label>
+          <label>Scale X <input type="number" step="0.1" id="anim-sx" value="1" onchange="BB.updateAnimPreview()" /></label>
+          <label>Scale Y <input type="number" step="0.1" id="anim-sy" value="1" onchange="BB.updateAnimPreview()" /></label>
+          <label>Rotation <input type="number" id="anim-rot" value="0" onchange="BB.updateAnimPreview()" /></label>
+          <label>Opacity <input type="number" step="0.1" min="0" max="1" id="anim-op" value="1" onchange="BB.updateAnimPreview()" /></label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-orange" onclick="BB.closeModal('modal-anim')">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: FONT BUILDER (Aa) -->
+  <div id="modal-font" class="modal-overlay hidden">
+    <div class="modal-window wide">
+      <div class="modal-header">
+        <span>Font Builder</span>
+        <button onclick="BB.closeModal('modal-font')">✕</button>
+      </div>
+      <div class="modal-body split">
+        <div id="font-preview-box" class="font-preview">
+          ()@{}|]j$Q#%&amp;/CGOS9035689?JUbd!<br/>
+          fpqtY1247ABDEFHIKLMNPRTVWXYZi<br/>
+          hkl;aceosmnru+:&lt;&gt;VWXZ^*="'~`-
+        </div>
+        <div class="anim-props">
+          <label>Font Name
+            <select id="fb-family" onchange="BB.updateFontPreview()">
+              <option value="Arial">Arial</option>
+              <option value="Consolas">Consolas</option>
+              <option value="Georgia">Georgia</option>
+              <option value="Impact">Impact</option>
+            </select>
+          </label>
+          <label>Font Size <input type="number" id="fb-size" value="24" onchange="BB.updateFontPreview()" /></label>
+          <label>Main Color <input type="color" id="fb-color" value="#ffffff" onchange="BB.updateFontPreview()" /></label>
+          <label>Stroke Color <input type="color" id="fb-stroke" value="#f39c12" onchange="BB.updateFontPreview()" /></label>
+          <label><input type="checkbox" id="fb-shadow" onchange="BB.updateFontPreview()" /> Draw Shadow</label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-orange" onclick="BB.closeModal('modal-font')">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: PROJECT SETTINGS -->
+  <div id="modal-settings" class="modal-overlay hidden">
+    <div class="modal-window wide">
+      <div class="modal-header">
+        <span>Project Settings</span>
+        <button onclick="BB.closeModal('modal-settings')">✕</button>
+      </div>
+      <div class="settings-tabs">
+        <button class="stab active" onclick="BB.switchSettingsTab('general', this)">General</button>
+        <button class="stab" onclick="BB.switchSettingsTab('controllers', this)">Controllers</button>
+        <button class="stab" onclick="BB.switchSettingsTab('ads', this)">Advertisements</button>
+      </div>
+      <div id="stab-general" class="stab-body">
+        <div class="grid-2">
+          <label>Full Game Name <input type="text" id="set-gamename" value="Platformer" onchange="BB.updateProjectMeta()" /></label>
+          <label>Score Type
+            <select id="set-scoretype">
+              <option value="distance">Distance</option>
+              <option value="coins">Coins Collected</option>
+              <option value="points">Points Collected</option>
+            </select>
+          </label>
+          <label>Orientation
+            <select id="set-orientation">
+              <option value="landscape">Landscape</option>
+              <option value="portrait">Portrait</option>
+            </select>
+          </label>
+          <label>Screen Adjustment
+            <select id="set-screenadj">
+              <option value="default">Default</option>
+              <option value="fit-width">Fit To Width</option>
+              <option value="fit-height">Fit To Height</option>
+            </select>
+          </label>
+          <label>Application Store
+            <select>
+              <option>Apple iOS App Store</option>
+              <option>Google Play Store</option>
+              <option>Windows Store</option>
+              <option>Steam Store</option>
+            </select>
+          </label>
+          <label>Bundle ID <input type="text" placeholder="com.studio.platformer" /></label>
+        </div>
+      </div>
+      <div id="stab-controllers" class="stab-body hidden">
+        <div class="grid-2">
+          <label>Move Left <input type="text" id="ctrl-left" value="ArrowLeft" /></label>
+          <label>Move Right <input type="text" id="ctrl-right" value="ArrowRight" /></label>
+          <label>Jump <input type="text" id="ctrl-jump" value="Space" /></label>
+          <label>Shoot <input type="text" id="ctrl-shoot" value="KeyZ" /></label>
+        </div>
+      </div>
+      <div id="stab-ads" class="stab-body hidden">
+        <div class="grid-2">
+          <label>AdMob Banner <input type="text" placeholder="ca-app-pub-..." /></label>
+          <label>AdMob Interstitial <input type="text" placeholder="ca-app-pub-..." /></label>
+          <label>Chartboost ID <input type="text" placeholder="App ID" /></label>
+          <label>AppLovin SDK Key <input type="text" placeholder="SDK Key" /></label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-orange" onclick="BB.closeModal('modal-settings')">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 5: GAME PREVIEW PLAYER (▶) -->
+  <div id="modal-preview" class="modal-overlay hidden">
+    <div class="modal-window preview-win">
+      <div class="modal-header">
+        <span>Game Preview — <strong id="preview-title">Platformer</strong></span>
+        <div class="preview-controls">
+          <button onclick="BBEngine.restart()" title="Restart">↻ Restart</button>
+          <button onclick="BBEngine.toggleDebug()" title="Debug Collisions">⬡ Debug</button>
+          <button class="btn-danger" onclick="BBEngine.stop()">■ Stop</button>
+        </div>
+      </div>
+      <div class="preview-stage">
+        <canvas id="game-canvas" width="800" height="450"></canvas>
+      </div>
+      <div class="preview-hint">
+        Controles: <strong>Setas / A-D</strong> para mover • <strong>Espaço / W / Seta Cima</strong> para pular
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 6: ABOUT -->
+  <!-- MODAL DE AJUDA & MANUAL COMPLETO -->
+  <div id="modal-help" class="modal-overlay hidden">
+    <div class="modal-window wide" style="max-height:86vh;">
+      <div class="modal-header">
+        <span>Help — Manual Completo &amp; Funcionalidades</span>
+        <button onclick="BB.closeModal('modal-help')">✕</button>
+      </div>
+      <div class="modal-body" style="overflow-y:auto;line-height:1.55;font-size:12px;">
+        <h4 style="color:#f39c12;margin-bottom:4px;">1. Modos de Edição (Sub-barra Superior)</h4>
+        <ul style="margin:0 0 12px 18px;color:#ccc;">
+          <li><b>☍ Mind Map:</b> Fluxograma de telas (<i>Start</i>, <i>Level 1</i>, <i>World UI</i>). Arraste os nós para organizar e dê duplo clique para abrir a cena. Clique no fundo para ajustar Gravidade, Atrito, Quique (Bounce) e Vidas.</li>
+          <li><b>❖ Scene Editor:</b> Monte sua fase clicando nos itens à esquerda (<i>Character, Platform, Enemy, Coin, Power-Up, Checkpoint, Portal</i>). Arraste com o <b>botão direito</b> para rolar fases largas (<i>Scrolling World</i>) e use <b>Delete</b> para apagar objetos.</li>
+          <li><b>▤ UI Editor:</b> Alterne entre <b>Main Menu UI</b> (tela inicial <i>GAME / START</i>) e <b>World UI</b> (controles virtuais Touch ◀ ▶ ▲ ⚡ e Pause ❚❚ para celular).</li>
+        </ul>
+
+        <h4 style="color:#f39c12;margin-bottom:4px;">2. Animações, Colisão e Efeitos</h4>
+        <ul style="margin:0 0 12px 18px;color:#ccc;">
+          <li><b>Animation Box (.PNG Sequence):</b> Selecione um personagem ou inimigo e importe múltiplos arquivos <code>.png</code> separados para <i>Idle, Walk, Run, Jump, Attack</i> e <i>Die</i>.</li>
+          <li><b>Shape Editor &amp; Debug (⬡):</b> Alterne entre colisão <i>Polygon</i> ou <i>Circle</i> e ative o modo Debug na barra superior para visualizar as caixas laranjas.</li>
+          <li><b>Parallax Layers:</b> Com nenhum objeto selecionado na cena, configure a largura da fase (<i>Scene Width</i>) e as 3 camadas de fundo com velocidades diferentes.</li>
+          <li><b>Combate &amp; Armadilhas:</b> Ative <i>Falling Platform</i> para plataformas que caem ao pisar e <i>Shoots Back</i> para inimigos que atiram de volta.</li>
+        </ul>
+
+        <h4 style="color:#f39c12;margin-bottom:4px;">3. Power-Ups &amp; Controles no Preview (▶)</h4>
+        <ul style="margin:0 0 12px 18px;color:#ccc;">
+          <li><b>★ Power-Ups:</b> <i>Triple Shot</i> (tiro triplo), <i>Double Jump</i> (pulo duplo) e <i>Invincibility</i> (escudo azul por 8s).</li>
+          <li><b>Teclado no PC:</b> <b>Setas / A-D</b> (Andar) • <b>Shift</b> (Correr) • <b>Espaço / W</b> (Pular) • <b>Z</b> (Atacar) • <b>R</b> (Reiniciar).</li>
+          <li><b>Botão ♪:</b> Liga ou silencia a trilha sonora sintetizada e os efeitos sonoros.</li>
+        </ul>
+
+        <h4 style="color:#f39c12;margin-bottom:4px;">4. Salvamento &amp; Exportação</h4>
+        <ul style="margin:0 0 4px 18px;color:#ccc;">
+          <li><b>File → Save:</b> Salva o projeto editável completo em formato <code>.bbdoc.json</code> (pode ser reaberto em <i>File → Open</i>).</li>
+          <li><b>File → Export HTML5 Game:</b> Gera um arquivo <code>_pc.html</code> limpo para computador.</li>
+          <li><b>File → Export HTML5 Game Mobile:</b> Gera um arquivo <code>_mobile.html</code> em tela cheia com botões Multi-Touch para jogar direto no celular.</li>
+        </ul>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-orange" onclick="BB.closeModal('modal-help')">Fechar Manual</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-about" class="modal-overlay hidden">
+    <div class="modal-window">
+      <div class="modal-header">
+        <span>About Buildbox HTML5</span>
+        <button onclick="BB.closeModal('modal-about')">✕</button>
+      </div>
+      <div class="modal-body">
+        <p><strong>Buildbox 2.11.0-1179 — HTML5 Edition</strong></p>
+        <p>Recriação funcional em HTML5 Canvas + JS puro com Mind Map, Scene Editor, Collision Shape Editor, UI Editor e Preview jogável.</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-orange" onclick="BB.closeModal('modal-about')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <input type="file" id="json-loader" accept=".json" hidden />
+
+  <script src="editor.js"></script>
+  <script src="engine.js"></script>
+</body>
+</html>
