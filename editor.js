@@ -270,7 +270,7 @@ const BB = {
     const defaults = {
       character: { w: 40, h: 40, shape: "circle", color: "#ffffff", jumpForce: 13, moveSpeed: 4.5 },
       platform: { w: 160, h: 26, shape: "polygon", color: "#2ecc71", falling: false },
-      enemy: { w: 36, h: 36, shape: "polygon", color: "#e74c3c", shootsBack: false, shootInterval: 110 },
+      enemy: { w: 36, h: 36, shape: "polygon", color: "#e74c3c", shootsBack: false, shootInterval: 110, chasePlayer: false, chaseSpeed: 2.2 },
       decoration: { w: 48, h: 48, shape: "none", color: "#3498db" },
       coin: { w: 22, h: 22, shape: "circle", color: "#f1c40f", points: 10 },
       powerup: { w: 28, h: 28, shape: "circle", color: "#00e5ff", powerType: "triple_shot" },
@@ -294,6 +294,8 @@ const BB = {
       falling: cfg.falling || false,
       shootsBack: cfg.shootsBack || false,
       shootInterval: cfg.shootInterval || 110,
+      chasePlayer: cfg.chasePlayer || false,
+      chaseSpeed: cfg.chaseSpeed || 2.2,
       scaleX: 1,
       scaleY: 1,
       opacity: 1,
@@ -303,6 +305,7 @@ const BB = {
       anims: { idle: [], walk: [], run: [], jump: [], attack: [], die: [] },
       animFps: 10,
       powerType: cfg.powerType || "triple_shot",
+      zIndex: type === "character" ? 10 : 0,
       jumpForce: cfg.jumpForce || 13,
       jumpCount: cfg.jumpCount || 1,
       moveSpeed: cfg.moveSpeed || 4.5,
@@ -380,12 +383,21 @@ const BB = {
   addScene() {
     this.saveHistory();
     const num = this.project.scenes.length;
+    const is360 = this.project.templateCat === "shooter360";
+    const newEnts = is360
+      ? [
+          { id: "p_" + Date.now(), type: "character", name: "Player", x: 400, y: 225, w: 46, h: 34, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "circle", color: "#ff6b00", neonShip: true, shipAngle: 0, jumpForce: 8, moveSpeed: 5.5, anims: { idle: [], walk: [], run: [], jump: [], attack: [], die: [] }, animFps: 10 },
+          { id: "s360_n1_" + Date.now(), type: "enemy", name: "Arena Drone 1", x: 180, y: 120, w: 30, h: 30, rot: 0, shape: "polygon", color: "#ff1e56", isArenaDrone: true, scaleX: 1, scaleY: 1, opacity: 1 },
+          { id: "s360_n2_" + Date.now(), type: "enemy", name: "Arena Drone 2", x: 620, y: 120, w: 30, h: 30, rot: 0, shape: "polygon", color: "#ff1e56", isArenaDrone: true, scaleX: 1, scaleY: 1, opacity: 1 },
+          { id: "s360_n3_" + Date.now(), type: "enemy", name: "Arena Drone 3", x: 400, y: 360, w: 30, h: 30, rot: 0, shape: "polygon", color: "#ff1e56", isArenaDrone: true, scaleX: 1, scaleY: 1, opacity: 1 }
+        ]
+      : [
+          { id: "g_" + Date.now(), type: "platform", name: "Ground " + num, x: 600, y: 410, w: 1160, h: 40, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "polygon", color: "#2ecc71", sprite: null, falling: false }
+        ];
     this.project.scenes.push({
       name: String(num),
-      width: 1200,
-      entities: [
-        { id: "g_" + Date.now(), type: "platform", name: "Ground " + num, x: 600, y: 410, w: 1160, h: 40, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "polygon", color: "#2ecc71", sprite: null, falling: false }
-      ]
+      width: is360 ? 800 : 1200,
+      entities: newEnts
     });
     this.project.currentSceneIndex = num;
     this.panX = 0;
@@ -537,6 +549,11 @@ const BB = {
           </div>
         </div>
         <div class="prop-row"><label>Color</label><input type="color" value="${ent.color}" onchange="BB.updateProp('color', this.value)"></div>
+        <div class="prop-row"><label>Layer (Z-Order)</label><input type="number" value="${ent.zIndex || 0}" oninput="BB.updateProp('zIndex', parseInt(this.value)||0)"></div>
+        <div style="display:flex;gap:6px;margin-top:4px;">
+          <button onclick="BB.moveLayer(1)" style="flex:1;background:#333;border:1px solid #555;color:#fff;cursor:pointer;padding:5px;border-radius:3px;font-size:11px;">⬆ Frente</button>
+          <button onclick="BB.moveLayer(-1)" style="flex:1;background:#333;border:1px solid #555;color:#fff;cursor:pointer;padding:5px;border-radius:3px;font-size:11px;">⬇ Trás</button>
+        </div>
       </div>
 
       ${ent.type === "platform" ? `
@@ -548,6 +565,8 @@ const BB = {
       ${ent.type === "enemy" ? `
       <div class="prop-group">
         <h4>Enemy Combat</h4>
+        <div class="check-row"><label>Chase Player (Perseguir o jogador)</label><input type="checkbox" ${ent.chasePlayer ? "checked" : ""} onchange="BB.updateProp('chasePlayer', this.checked)"></div>
+        <div class="prop-row"><label>Chase Speed</label><input type="number" step="0.2" min="0.5" max="10" value="${ent.chaseSpeed || 2.2}" onchange="BB.updateProp('chaseSpeed', parseFloat(this.value)||2.2)"></div>
         <div class="check-row"><label>Shoots Back (Atira de volta)</label><input type="checkbox" ${ent.shootsBack ? "checked" : ""} onchange="BB.updateProp('shootsBack', this.checked)"></div>
         <div class="prop-row"><label>Fire Rate (Frames)</label><input type="number" min="30" max="300" value="${ent.shootInterval || 110}" onchange="BB.updateProp('shootInterval', parseInt(this.value))"></div>
       </div>` : ""}
@@ -576,7 +595,7 @@ const BB = {
         <h4>Character Gameplay</h4>
         <div class="prop-row"><label>Move Speed</label><input type="number" step="0.5" value="${ent.moveSpeed}" onchange="BB.updateProp('moveSpeed', parseFloat(this.value))"></div>
         <div class="prop-row"><label>Jump Force</label><input type="number" step="0.5" value="${ent.jumpForce}" onchange="BB.updateProp('jumpForce', parseFloat(this.value))"></div>
-        <div class="prop-row"><label>Jump Counter</label><input type="number" min="1" max="10" value="${ent.jumpCount || 1}" onchange="BB.updateProp('jumpCount', Math.max(1, parseInt(this.value)||1))"></div>
+        <div class="prop-row"><label>Jump Counter</label><input type="number" min="1" max="10" value="${ent.jumpCount || 1}" oninput="BB.updateProp('jumpCount', Math.max(1, parseInt(this.value)||1))" onchange="BB.updateProp('jumpCount', Math.max(1, parseInt(this.value)||1))"></div>
       </div>` : ""}
 
       <div class="prop-group" style="border:none;">
@@ -631,7 +650,7 @@ const BB = {
     ctx.strokeStyle = "#f39c12"; ctx.setLineDash([6, 4]); ctx.strokeRect(0, 0, sceneW, vp.h); ctx.setLineDash([]);
     ctx.strokeStyle = "#666"; ctx.lineWidth = 2; ctx.strokeRect(0, 0, vp.w, vp.h);
 
-    sc.entities.forEach(ent => {
+    [...sc.entities].sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0)).forEach(ent => {
       ctx.save();
       ctx.globalAlpha = ent.opacity;
       ctx.translate(ent.x, ent.y);
@@ -768,7 +787,7 @@ const BB = {
       }
 
       const wx = (mx - this.panX) / this.zoomLevel, wy = (my - this.panY) / this.zoomLevel;
-      const ents = this.getCurrentScene().entities;
+      const ents = [...this.getCurrentScene().entities].sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0));
       for (let i = ents.length - 1; i >= 0; i--) {
         const ent = ents[i];
         if (wx >= ent.x + ent.w / 2 - 4 && wx <= ent.x + ent.w / 2 + 12 && wy >= ent.y + ent.h / 2 - 4 && wy <= ent.y + ent.h / 2 + 12) {
@@ -798,6 +817,26 @@ const BB = {
 
     window.addEventListener("mouseup", () => { dragging = null; panning = false; });
     this.canvas.addEventListener("dblclick", () => { if (this.mode === "mindmap") this.switchMode("scene"); });
+    this.canvas.addEventListener("wheel", e => {
+      e.preventDefault();
+      const rect = this.canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      const oldZoom = this.zoomLevel;
+      const factor = e.deltaY < 0 ? 1.12 : 0.88;
+      this.zoomLevel = Math.max(0.35, Math.min(3, this.zoomLevel * factor));
+      this.panX = mx - (mx - this.panX) * (this.zoomLevel / oldZoom);
+      this.panY = my - (my - this.panY) * (this.zoomLevel / oldZoom);
+      this.draw();
+    }, { passive: false });
+  },
+
+  moveLayer(delta) {
+    const ent = this.getSelectedEntity();
+    if (!ent) return;
+    this.saveHistory();
+    ent.zIndex = (ent.zIndex || 0) + delta;
+    this.renderInspector();
+    this.draw();
   },
 
   bindFileInputs() {
@@ -955,47 +994,48 @@ BB.selectedTemplate = "Platformer";
 BB.templatesList = [
   { id: "Default Portrait", cat: "zigzag", bg: "#ff004c", fg: "#0a0a0c", accent: "#ffffff", grav: 0, jump: 10, spd: 4.5, autoRun: true },
   { id: "Default Landscape", cat: "platformer", bg: "#181828", fg: "#ff2e63", accent: "#08d9d6", grav: 0.65, jump: 13, spd: 4.5 },
-  { id: "Advanced Sample Game", cat: "shooter", bg: "#3b5224", fg: "#f39c12", accent: "#e74c3c", grav: 0, jump: 8, spd: 5 },
-   { id: "360 Shooter", cat: "shooter", bg: "#0e0f17", fg: "#ff1e56", accent: "#ff6b00", grav: 0, jump: 8, spd: 5.5, neonShip: true },
+ { id: "Advanced Sample Game", cat: "advanced_sample", bg: "#1b263b", fg: "#2ecc71", accent: "#f39c12", grav: 0.65, jump: 13.5, spd: 5 },
+  { id: "Game", cat: "empty", bg: "#1e1e1e", fg: "#2ecc71", accent: "#ffffff", grav: 0.65, jump: 13, spd: 4.5 },
+  { id: "360 Shooter", cat: "shooter360", bg: "#0e0f17", fg: "#ff1e56", accent: "#ff6b00", grav: 0, jump: 8, spd: 5.5, neonShip: true },
   { id: "Around The World", cat: "orbit", bg: "#74c69d", fg: "#00f59b", accent: "#9b5de5", grav: 0.55, jump: 11, spd: 0.04, autoRun: true },
   { id: "Avoidance", cat: "avoid", bg: "#004b23", fg: "#70e000", accent: "#9d4edd", grav: 0, jump: 9, spd: 5.5 },
   { id: "Basketball", cat: "basketball", bg: "#0b5369", fg: "#39ff14", accent: "#ff6b00", grav: 0.42, jump: 16, spd: 5 },
   { id: "Break The Chain", cat: "chain", bg: "#0066cc", fg: "#ffffff", accent: "#ffffff", grav: 0.5, jump: 10, spd: 6 },
-  { id: "Dogfight", cat: "shooter", bg: "#0e0f17", fg: "#ff1e56", accent: "#ff6b00", grav: 0, jump: 8, spd: 5.5, neonShip: true },
+  { id: "Dogfight", cat: "dogfight", bg: "#1b263b", fg: "#ff1e56", accent: "#0096ff", grav: 0, jump: 8, spd: 5.2, autoRun: true },
   { id: "Downward Bounce", cat: "downward", bg: "#02c39a", fg: "#ffffff", accent: "#090d12", grav: 0.5, jump: 11.5, spd: 4.5, autoRun: true },
-  { id: "Fall Buttons", cat: "downward", bg: "#02c39a", fg: "#ffffff", accent: "#090d12", grav: 0.5, jump: 11.5, spd: 4.5, autoRun: true },
-  { id: "Fall Switch", cat: "gravity", bg: "#080c14", fg: "#ff1e7a", accent: "#ff5500", grav: 0.75, jump: 12, spd: 5.8, autoRun: true },
+  { id: "Fall Buttons", cat: "fall_buttons", bg: "#02c39a", fg: "#ffffff", accent: "#090d12", grav: 0.45, jump: 10, spd: 5.5 },
+  { id: "Fall Switch", cat: "fall_switch", bg: "#3d1826", fg: "#ff1e7a", accent: "#00f5ff", grav: 0, jump: 11, spd: 5.2, autoRun: true },
   { id: "Flappy", cat: "flappy", bg: "#2d6a4f", fg: "#74c69d", accent: "#ffbe0b", grav: 0.45, jump: 9.5, spd: 4.5, autoRun: true },
   { id: "Gravity Runner", cat: "gravity", bg: "#080c14", fg: "#ff1e7a", accent: "#ff5500", grav: 0.75, jump: 12, spd: 5.8, autoRun: true },
-  { id: "Gravity Portal", cat: "gravity", bg: "#080c14", fg: "#ff1e7a", accent: "#ff5500", grav: 0.75, jump: 12, spd: 5.8, autoRun: true },
-  { id: "Impossible", cat: "runner", bg: "#ffb703", fg: "#023047", accent: "#fb8500", grav: 0.75, jump: 13.5, spd: 6, autoRun: true },
+  { id: "Gravity Portal", cat: "gravity_portal", bg: "#1b263b", fg: "#ffffff", accent: "#00e5ff", grav: 0.72, jump: 12, spd: 5.8, autoRun: true },
+   { id: "Impossible", cat: "impossible_run", bg: "#ff0055", fg: "#ffffff", accent: "#ffffff", grav: 0.74, jump: 13.5, spd: 5.8, autoRun: true },
   { id: "Iso Cubes", cat: "isocubes", bg: "#0096b4", fg: "#1b3b3a", accent: "#ffffff", grav: 0.68, jump: 13.5, spd: 4.5, autoRun: true },
   { id: "Iso Jump", cat: "isocubes", bg: "#0096b4", fg: "#1b3b3a", accent: "#ffffff", grav: 0.68, jump: 13.5, spd: 4.5, autoRun: true },
   { id: "Iso Jump Slide", cat: "isocubes", bg: "#004d80", fg: "#081424", accent: "#ffffff", grav: 0.68, jump: 14, spd: 4.8, autoRun: true, slideStyle: true },
-  { id: "Jetpack", cat: "flappy", bg: "#f4a261", fg: "#e76f51", accent: "#264653", grav: 0.42, jump: 9.5, spd: 5, autoRun: true },
-  { id: "Jumping", cat: "tower_drop", bg: "#c95854", fg: "#ffffff", accent: "#ffffff", grav: 0.55, jump: 12.5, spd: 5 },
+   { id: "Jetpack", cat: "jetpack", bg: "#f4a261", fg: "#e76f51", accent: "#121216", grav: 0.42, jump: 9.5, spd: 5.2, autoRun: true },
+  { id: "Jumping", cat: "doodle_jump", bg: "#5a189a", fg: "#ff9e00", accent: "#ffffff", grav: 0.52, jump: 14.5, spd: 6 },
   { id: "Jump Tower", cat: "tower_drop", bg: "#c95854", fg: "#ffffff", accent: "#ffffff", grav: 0.55, jump: 12.5, spd: 5 },
-  { id: "Jump Trap", cat: "runner", bg: "#e85d04", fg: "#370617", accent: "#ffba08", grav: 0.7, jump: 13, spd: 5.5, autoRun: true },
-  { id: "Lock Star", cat: "avoid", bg: "#588157", fg: "#dad7cd", accent: "#f39c12", grav: 0, jump: 10, spd: 5 },
-  { id: "Mini Stages", cat: "platformer", bg: "#003049", fg: "#00f5d4", accent: "#f77f00", grav: 0.65, jump: 13, spd: 4.5 },
-  { id: "Motocross", cat: "racing", bg: "#ff5400", fg: "#240046", accent: "#ffbd00", grav: 0.6, jump: 12.5, spd: 6.5, autoRun: true },
-  { id: "Pinball", cat: "bounce", bg: "#a8dadc", fg: "#457b9d", accent: "#e63946", grav: 0.5, jump: 15, spd: 5.5 },
-  { id: "Pivot Duel", cat: "avoid", bg: "#10002b", fg: "#00bbf9", accent: "#f15bb5", grav: 0, jump: 10, spd: 5 },
+  { id: "Jump Trap", cat: "jump_trap", bg: "#ff0818", fg: "#120f14", accent: "#ffffff", grav: 0.72, jump: 13.5, spd: 5.6, autoRun: true },
+    { id: "Lock Star", cat: "pop_lock", bg: "#80a832", fg: "#587822", accent: "#ffffff", grav: 0, jump: 10, spd: 4.5 },
+  { id: "Mini Stages", cat: "mini_stages", bg: "#00f5d4", fg: "#080c10", accent: "#ff006e", grav: 0, jump: 10, spd: 5 },
+  { id: "Motocross", cat: "motocross", bg: "#180826", fg: "#ff5400", accent: "#a855f7", grav: 0.55, jump: 12, spd: 6.2 },
+  { id: "Pinball", cat: "pinball", bg: "#a8f0e0", fg: "#0096c7", accent: "#ffffff", grav: 0.38, jump: 15, spd: 5.5 },
+   { id: "Pivot Duel", cat: "pivot_duel", bg: "#2a2d4a", fg: "#050508", accent: "#00ffa3", grav: 0, jump: 10, spd: 5.5, autoRun: true },
   { id: "Platformer", cat: "platformer", bg: "#d90429", fg: "#2b2d42", accent: "#ffffff", grav: 0.65, jump: 13, spd: 4.5 },
-  { id: "Racing", cat: "racing", bg: "#22223b", fg: "#4a4e69", accent: "#f2e9e4", grav: 0.55, jump: 12, spd: 7, autoRun: true },
-  { id: "Ring Wall", cat: "avoid", bg: "#1b263b", fg: "#e63946", accent: "#2ec4b6", grav: 0, jump: 10, spd: 5 },
+  { id: "Racing", cat: "walljump", bg: "#1e1b29", fg: "#0e0c14", accent: "#ffffff", grav: 0, jump: 11, spd: 6.5, autoRun: true },
+  { id: "Ring Wall", cat: "ring_wall", bg: "#121116", fg: "#00ff88", accent: "#ff0a1e", grav: 0.45, jump: 9.5, spd: 4.5, autoRun: true },
   { id: "Runner", cat: "sunset_runner", bg: "#ff1f7a", fg: "#090d12", accent: "#090d12", grav: 0.58, jump: 14, spd: 6.2, autoRun: true },
-  { id: "Rush Ball", cat: "sunset_runner", bg: "#ff1f7a", fg: "#090d12", accent: "#090d12", grav: 0.58, jump: 14, spd: 6.2, autoRun: true },
-  { id: "Shape War", cat: "vshooter", bg: "#2b3842", fg: "#ff1e7a", accent: "#0096ff", grav: 0, jump: 9, spd: 6, autoRun: true },
-  { id: "Shooting Runner", cat: "shooter", bg: "#2a9d8f", fg: "#e9c46a", accent: "#ffffff", grav: 0.6, jump: 12.5, spd: 5.5, autoRun: true },
-  { id: "Side Shooter", cat: "shooter", bg: "#0e0f17", fg: "#ff1e56", accent: "#ff6b00", grav: 0, jump: 9, spd: 5.5, neonShip: true },
-  { id: "Square Stacker", cat: "bounce", bg: "#f4d58d", fg: "#001427", accent: "#bf0603", grav: 0.6, jump: 13, spd: 4.5 },
-  { id: "Stage Clear", cat: "platformer", bg: "#001d3d", fg: "#003566", accent: "#ffd60a", grav: 0.65, jump: 13, spd: 4.5 },
-   { id: "Sticky Jump", cat: "tower_drop", bg: "#c95854", fg: "#ffffff", accent: "#ffffff", grav: 0.55, jump: 12.5, spd: 5 },
-  { id: "Swipeboard", cat: "vshooter", bg: "#2b3842", fg: "#ff1e7a", accent: "#0096ff", grav: 0, jump: 9, spd: 6, autoRun: true },
- { id: "Switch Twitch", cat: "zigzag", bg: "#ff004c", fg: "#0a0a0c", accent: "#ffffff", grav: 0, jump: 10, spd: 4.5, autoRun: true },
+  { id: "Rush Ball", cat: "lock_star", bg: "#4b3463", fg: "#ffffff", accent: "#ffffff", grav: 0, jump: 18, spd: 4.5 },
+  { id: "Shape War", cat: "tower_defense", bg: "#261d36", fg: "#14101c", accent: "#00f5ff", grav: 0, jump: 8, spd: 2.2 },
+  { id: "Shooting Runner", cat: "shooting_runner", bg: "#26b59b", fg: "#034736", accent: "#00ff88", grav: 0.65, jump: 13.5, spd: 5.6, autoRun: true },
+  { id: "Side Shooter", cat: "shooter", bg: "#7b2cbf", fg: "#00bbf9", accent: "#ff9e00", grav: 0, jump: 9, spd: 5.5, neonShip: true },
+  { id: "Square Stacker", cat: "stacker", bg: "#f4d58d", fg: "#003049", accent: "#ffffff", grav: 0.6, jump: 13, spd: 4.2 },
+  { id: "Stage Clear", cat: "mini_stages", bg: "#08141e", fg: "#00f5d4", accent: "#2ecc71", grav: 0, jump: 10, spd: 5 },
+  { id: "Sticky Jump", cat: "walljump", bg: "#8ac926", fg: "#19381f", accent: "#121614", grav: 0.35, jump: 11, spd: 6.5, autoRun: true },
+  { id: "Swipeboard", cat: "swipeboard", bg: "#2b2633", fg: "#4a4356", accent: "#ffffff", grav: 0, jump: 9, spd: 6 },
+  { id: "Switch Twitch", cat: "switch_twitch", bg: "#3d1826", fg: "#171620", accent: "#bfefff", grav: 0, jump: 11, spd: 5.2, autoRun: true },
   { id: "Wall Jump", cat: "walljump", bg: "#0d7a4f", fg: "#0a1612", accent: "#a855f7", grav: 0.35, jump: 11, spd: 7, autoRun: true },
-  { id: "Wall Reverse", cat: "walljump", bg: "#0d7a4f", fg: "#0a1612", accent: "#a855f7", grav: 0.35, jump: 11, spd: 7, autoRun: true },
+  { id: "Wall Reverse", cat: "wall_reverse", bg: "#0096ff", fg: "#0a1628", accent: "#ffd60a", grav: 0.65, jump: 13, spd: 5.2, autoRun: true },
   { id: "ZigZag", cat: "runner", bg: "#f77f00", fg: "#d62828", accent: "#fcbf49", grav: 0.6, jump: 12.5, spd: 5.5, autoRun: true },
   { id: "Empty Portrait Game", cat: "empty", bg: "#1e1e1e", fg: "#2ecc71", accent: "#ffffff", grav: 0.65, jump: 13, spd: 4.5 },
   { id: "Empty Landscape Game", cat: "empty", bg: "#1e1e1e", fg: "#2ecc71", accent: "#ffffff", grav: 0.65, jump: 13, spd: 4.5 }
@@ -1071,6 +1111,16 @@ BB.createFromTemplate = function () {
 
   if (tpl.cat === "empty") {
     ents.push({ id: "g1", type: "platform", name: "Ground", x: 400, y: 410, w: 760, h: 40, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "polygon", color: tpl.fg, sprite: null });
+  } else if (tpl.cat === "advanced_sample") {
+    ents[0].x = 110; ents[0].y = 310; ents[0].jumpCount = 2;
+    ents.push({ id: "adv_g1", type: "platform", name: "Main Ground", x: 900, y: 410, w: 1800, h: 40, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "polygon", color: "#2ecc71", sprite: null });
+    ents.push({ id: "adv_fall", type: "platform", name: "Falling Bridge", x: 350, y: 315, w: 130, h: 22, rot: 0, falling: true, scaleX: 1, scaleY: 1, opacity: 1, shape: "polygon", color: "#e67e22", sprite: null });
+    ents.push({ id: "adv_pu1", type: "powerup", name: "Triple Shot", x: 350, y: 270, w: 28, h: 28, rot: 0, powerType: "triple_shot", scaleX: 1, scaleY: 1, opacity: 1, shape: "circle", color: "#00e5ff" });
+    ents.push({ id: "adv_mov", type: "platform", name: "Moving Elevator", x: 640, y: 260, w: 140, h: 22, rot: 0, velX: 2.2, scaleX: 1, scaleY: 1, opacity: 1, shape: "polygon", color: "#27ae60", sprite: null });
+    ents.push({ id: "adv_en1", type: "enemy", name: "Chaser Guard", x: 880, y: 372, w: 36, h: 36, rot: 0, chasePlayer: true, chaseSpeed: 2.0, shootsBack: true, shootInterval: 110, scaleX: 1, scaleY: 1, opacity: 1, shape: "polygon", color: "#e74c3c", sprite: null });
+    ents.push({ id: "adv_cp", type: "checkpoint", name: "Mid Checkpoint", x: 1080, y: 365, w: 28, h: 50, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "polygon", color: "#3498db", sprite: null });
+    ents.push({ id: "adv_jmp", type: "transform", name: "Spring Pad", x: 1280, y: 378, w: 42, h: 24, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "polygon", color: "#f39c12", sprite: null });
+    ents.push({ id: "adv_pu2", type: "powerup", name: "Invincible Shield", x: 1440, y: 210, w: 28, h: 28, rot: 0, powerType: "invincible", scaleX: 1, scaleY: 1, opacity: 1, shape: "circle", color: "#00ff88" });
   } else if (tpl.cat === "flappy") {
     ents.push({ id: "g_bot", type: "platform", name: "Floor", x: 900, y: 435, w: 1800, h: 30, rot: 0, scaleX: 1, scaleY: 1, opacity: 1, shape: "polygon", color: tpl.fg, sprite: null });
     for (let x = 360; x <= 1560; x += 280) {
@@ -1152,6 +1202,62 @@ BB.createFromTemplate = function () {
         shape: "polygon", color: "#ffee00", isGoldCube: true, points: 20, scaleX: 1, scaleY: 1, opacity: 1
       });
     }
+   } else if (tpl.cat === "impossible_run") {
+    this.project.parallax = [
+      { name: "Layer 1 (Magenta Neon)", speed: 0.08, color: "#ff0055", sprite: null },
+      { name: "Layer 2 (Pink Towers)", speed: 0.22, color: "#ff5c8a", sprite: null },
+      { name: "Layer 3 (Near Glow)", speed: 0.40, color: "#ff85a1", sprite: null }
+    ];
+    ents[0].x = 120; ents[0].y = 305; ents[0].w = 34; ents[0].h = 34;
+    ents[0].color = "#ffffff"; ents[0].isGlowBall = true; ents[0].jumpCount = 2;
+    ents.push({ id: "imp_floor", type: "platform", name: "White Floor", x: 1000, y: 390, w: 2000, h: 120, rot: 0, shape: "polygon", color: "#ffffff", scaleX: 1, scaleY: 1, opacity: 1 });
+    for (let x = 340; x <= 1760; x += 340) {
+      // Fileira de 3 espinhos escuros no chão branco
+      for (let s = 0; s < 3; s++) {
+        ents.push({
+          id: "imp_spk_" + x + "_" + s, type: "enemy", name: "Dark Spike",
+          x: x + s * 30, y: 315, w: 30, h: 30, rot: 0,
+          shape: "polygon", color: "#240b36", scaleX: 1, scaleY: 1, opacity: 1
+        });
+      }
+      // Bloco/degrau branco elevado com cantos arredondados
+      ents.push({
+        id: "imp_blk_" + x, type: "platform", name: "White Block",
+        x: x + 185, y: 310, w: 96, h: 42, rot: 0,
+        shape: "polygon", color: "#ffffff", isWhiteStep: true, scaleX: 1, scaleY: 1, opacity: 1
+      });
+      ents.push({
+        id: "imp_cn_" + x, type: "coin", name: "Spark Orb",
+        x: x + 185, y: 245, w: 14, h: 14, rot: 0,
+        shape: "circle", color: "#ffffff", points: 15, scaleX: 1, scaleY: 1, opacity: 1
+      });
+    }
+  } else if (tpl.cat === "jump_trap") {
+    this.project.parallax = [
+      { name: "Layer 1 (Crimson Sky)", speed: 0.08, color: "#ff0818", sprite: null },
+      { name: "Layer 2 (Red Hills)", speed: 0.22, color: "#a80d22", sprite: null },
+      { name: "Layer 3 (Near Silhouette)", speed: 0.42, color: "#800818", sprite: null }
+    ];
+    ents[0].x = 120; ents[0].y = 260; ents[0].w = 34; ents[0].h = 34;
+    ents[0].color = "#ffffff"; ents[0].isGlowBall = true; ents[0].jumpCount = 2;
+    ents.push({ id: "jt_floor", type: "platform", name: "Black Ground", x: 1000, y: 410, w: 2000, h: 80, rot: 0, shape: "polygon", color: "#120f14", scaleX: 1, scaleY: 1, opacity: 1 });
+    for (let x = 320; x <= 1760; x += 260) {
+      ents.push({
+        id: "jt_blk_" + x, type: "platform", name: "Rounded Pillar",
+        x, y: 332, w: 124, h: 82, rot: 0,
+        shape: "polygon", color: "#120f14", isDarkPillar: true, scaleX: 1, scaleY: 1, opacity: 1
+      });
+      ents.push({
+        id: "jt_spk_" + x, type: "enemy", name: "Pit Spike",
+        x: x + 130, y: 354, w: 34, h: 36, rot: 0,
+        shape: "polygon", color: "#0c0a0e", scaleX: 1, scaleY: 1, opacity: 1
+      });
+      ents.push({
+        id: "jt_cn_" + x, type: "coin", name: "Sun Spark",
+        x: x + 130, y: 265, w: 14, h: 14, rot: 0,
+        shape: "circle", color: "#ffe5ec", points: 15, scaleX: 1, scaleY: 1, opacity: 1
+      });
+    }
   } else if (tpl.cat === "sunset_runner") {
     this.project.parallax = [
       { name: "Layer 1 (Sunset Sky)", speed: 0.08, color: "#ff1f7a", sprite: null },
@@ -1180,6 +1286,22 @@ BB.createFromTemplate = function () {
       if (Math.abs(y) % 570 === 0) {
         ents.push({ id: "vsp_" + y, type: "powerup", name: "Triple Green Tri", x: 225, y: y - 80, w: 28, h: 28, rot: 0, shape: "circle", color: "#00ff44", powerType: "triple_shot", scaleX: 1, scaleY: 1, opacity: 1 });
       }
+    }
+  } else if (tpl.cat === "switch_twitch") {
+    ents[0].x = 115; ents[0].y = 640; ents[0].w = 38; ents[0].h = 38;
+    ents[0].color = "#bfefff"; ents[0].isTwitchCube = true; ents[0].twitchSide = -1; ents[0].twitchTrail = [];
+    for (let y = 460; y >= -1600; y -= 230) {
+      const onLeft = Math.abs(y / 230) % 2 === 0;
+      ents.push({
+        id: "st_orb_" + y, type: "enemy", name: "Crimson Plasma",
+        x: onLeft ? 115 : 335, y, w: 32, h: 32, rot: 0, velY: 2.2,
+        shape: "circle", color: "#ff004c", isCrimsonComet: true, scaleX: 1, scaleY: 1, opacity: 1
+      });
+      ents.push({
+        id: "st_dot_" + y, type: "coin", name: "Halo Pulse",
+        x: 225, y: y - 95, w: 22, h: 22, rot: 0,
+        shape: "circle", color: "#ffffff", isHaloDot: true, points: 20, scaleX: 1, scaleY: 1, opacity: 1
+      });
     }
   } else if (tpl.cat === "zigzag") {
     ents[0].x = 225; ents[0].y = 630; ents[0].w = 34; ents[0].h = 34;
@@ -1239,6 +1361,254 @@ BB.createFromTemplate = function () {
         ents.push({ id: "wcn_" + y, type: "coin", name: "Star", x: 310, y: y, w: 18, h: 18, rot: 0, shape: "circle", color: "#f1c40f", points: 15, scaleX: 1, scaleY: 1, opacity: 1 });
       }
     }
+   } else if (tpl.cat === "ring_wall") {
+    ents[0].x = 120; ents[0].y = 220; ents[0].w = 32; ents[0].h = 32;
+    ents[0].color = "#ff0a1e"; ents[0].isRedGlowBall = true;
+    for (let x = 340; x <= 1660; x += 440) {
+      const ringY = 175 + ((x / 440) % 2) * 85;
+      ents.push({
+        id: "rw_ring_" + x, type: "checkpoint", name: "Neon Ring",
+        x, y: ringY, w: 76, h: 28, rot: 0,
+        shape: "polygon", color: "#00ff88", isNeonRing: true, wallId: "rw_wall_" + x, scaleX: 1, scaleY: 1, opacity: 1
+      });
+      ents.push({
+        id: "rw_wall_" + x, type: "enemy", name: "Gate Wall",
+        x: x + 190, y: 225, w: 30, h: 450, rot: 0, gapY: ringY,
+        shape: "polygon", color: "#07090b", isGateWall: true, opened: false, scaleX: 1, scaleY: 1, opacity: 1
+      });
+      ents.push({
+        id: "rw_sp_" + x, type: "enemy", name: "Crimson Spark",
+        x: x + 95, y: 80, w: 14, h: 22, rot: 0, velY: 2.4,
+        shape: "polygon", color: "#ff2a00", isFlameDrop: true, scaleX: 1, scaleY: 1, opacity: 1
+      });
+    }
+ } else if (tpl.cat === "lock_star") {
+    ents[0].x = 225; ents[0].y = 690; ents[0].w = 48; ents[0].h = 48;
+    ents[0].color = "#ffffff"; ents[0].isLockCube = true; ents[0].launching = false;
+    ents.push({
+      id: "ls_claw", type: "coin", name: "Lock Bracket",
+      x: 225, y: 245, w: 120, h: 74, rot: 0, velX: 3.4,
+      shape: "polygon", color: "#ffffff", isLockBracket: true, points: 1, scaleX: 1, scaleY: 1, opacity: 1
+    });
+  } else if (tpl.cat === "pivot_duel") {
+    ents[0].x = 225; ents[0].y = 540; ents[0].w = 240; ents[0].h = 240;
+    ents[0].color = "#00ffa3"; ents[0].isPivotRing = true; ents[0].pivotAngle = 0.5; ents[0].pivotDir = 1;
+    for (let y = 320; y >= -1600; y -= 260) {
+      const fromRight = Math.abs(y / 260) % 2 === 0;
+      ents.push({
+        id: "pd_bar_" + y, type: "enemy", name: "Black Barrier",
+        x: fromRight ? 335 : 115, y, w: 230, h: 48, rot: 0,
+        shape: "polygon", color: "#050508", isRoundBar: true, scaleX: 1, scaleY: 1, opacity: 1
+      });
+      ents.push({
+        id: "pd_gem_" + y, type: "coin", name: "Prism Target",
+        x: fromRight ? 130 : 320, y: y - 125, w: 22, h: 22, rot: 45,
+        shape: "circle", color: y % 520 === 0 ? "#a855f7" : "#11131f", isPrismNode: true, points: 25, scaleX: 1, scaleY: 1, opacity: 1
+      });
+    }
+   } else if (tpl.cat === "shooting_runner") {
+    ents[0].x = 140; ents[0].y = 300; ents[0].w = 54; ents[0].h = 54;
+    ents[0].color = "#ffffff"; ents[0].isShootBot = true; ents[0].jumpCount = 2;
+    ents.push({ id: "shr_floor", type: "platform", name: "Emerald Ground", x: 1000, y: 390, w: 2000, h: 120, rot: 0, shape: "polygon", color: "#034736", scaleX: 1, scaleY: 1, opacity: 1 });
+    for (let x = 440; x <= 1760; x += 340) {
+      ents.push({ id: "shr_spk_" + x, type: "enemy", name: "Black Spike", x, y: 312, w: 38, h: 36, rot: 0, shape: "polygon", color: "#050a08", scaleX: 1, scaleY: 1, opacity: 1 });
+      ents.push({ id: "shr_cn_" + x, type: "coin", name: "Mint Orb", x: x + 120, y: 235, w: 16, h: 16, rot: 0, shape: "circle", color: "#00ff88", points: 15, scaleX: 1, scaleY: 1, opacity: 1 });
+    }
+  } else if (tpl.cat === "stacker") {
+    ents[0].x = 225; ents[0].y = 660; ents[0].w = 180; ents[0].h = 42;
+    ents[0].color = "#003049"; ents[0].isStackController = true;
+    ents[0].stackBlocks = new Array({ x: 225, y: 710, w: 180, h: 44, color: "#003049" });
+    ents[0].activeBlock = { x: 110, y: 666, w: 180, h: 44, vx: 3.6, color: "#004e75" };
+  } else if (tpl.cat === "swipeboard") {
+    ents[0].x = 225; ents[0].y = 400; ents[0].w = 300; ents[0].h = 300;
+    ents[0].color = "#ffffff"; ents[0].isSwipeBoard = true;
+    ents[0].tileR = 0; ents[0].tileC = 0;
+    ents[0].holes = new Array(new Array(0, 2), new Array(2, 0), new Array(2, 1));
+    ents[0].gemCell = new Array(1, 1);
+  } else if (tpl.cat === "wall_reverse") {
+    ents[0].x = 120; ents[0].y = 660; ents[0].w = 34; ents[0].h = 34;
+    ents[0].color = "#ffd60a"; ents[0].isGlowBall = true; ents[0].revDir = 1;
+    ents.push({ id: "wr_L", type: "platform", name: "Left Wall", x: 35, y: 400, w: 70, h: 2400, rot: 0, shape: "polygon", color: "#0a1628", scaleX: 1, scaleY: 1, opacity: 1 });
+    ents.push({ id: "wr_R", type: "platform", name: "Right Wall", x: 415, y: 400, w: 70, h: 2400, rot: 0, shape: "polygon", color: "#0a1628", scaleX: 1, scaleY: 1, opacity: 1 });
+    for (let y = 700; y >= -1200; y -= 190) {
+      ents.push({ id: "wr_fl_" + y, type: "platform", name: "Blue Floor", x: 225, y, w: 310, h: 22, rot: 0, shape: "polygon", color: "#0a1628", scaleX: 1, scaleY: 1, opacity: 1 });
+      ents.push({ id: "wr_sp_" + y, type: "enemy", name: "Floor Spike", x: 225, y: y - 24, w: 26, h: 26, rot: 0, shape: "polygon", color: "#ff0055", scaleX: 1, scaleY: 1, opacity: 1 });
+      ents.push({ id: "wr_cn_" + y, type: "coin", name: "Star", x: (y / 190) % 2 === 0 ? 330 : 120, y: y - 40, w: 18, h: 18, rot: 0, shape: "circle", color: "#ffffff", points: 20, scaleX: 1, scaleY: 1, opacity: 1 });
+    }
+  } else if (tpl.cat === "pop_lock") {
+    ents[0].x = 225; ents[0].y = 400; ents[0].w = 240; ents[0].h = 240;
+    ents[0].color = "#ffffff"; ents[0].isPopLock = true;
+    ents[0].lockAngle = -Math.PI / 2; ents[0].lockDir = 1; ents[0].targetAngle = 0.6;
+  } else if (tpl.cat === "mini_stages") {
+    ents[0].x = 120; ents[0].y = 225; ents[0].w = 34; ents[0].h = 34;
+    ents[0].color = "#ff006e"; ents[0].isGlowBall = true;
+    ents.push({ id: "ms_t", type: "platform", name: "Top Wall", x: 600, y: 40, w: 1200, h: 80, rot: 0, shape: "polygon", color: "#080c10", scaleX: 1, scaleY: 1, opacity: 1 });
+    ents.push({ id: "ms_b", type: "platform", name: "Bottom Wall", x: 600, y: 410, w: 1200, h: 80, rot: 0, shape: "polygon", color: "#080c10", scaleX: 1, scaleY: 1, opacity: 1 });
+    for (let x = 280; x <= 980; x += 140) {
+      ents.push({
+        id: "ms_c_" + x, type: "coin", name: "Stage Gem",
+        x, y: 150 + (x % 150), w: 20, h: 20, rot: 45,
+        shape: "polygon", color: "#00f5d4", points: 25, scaleX: 1, scaleY: 1, opacity: 1
+      });
+    }
+  } else if (tpl.cat === "motocross") {
+    ents[0].x = 130; ents[0].y = 290; ents[0].w = 56; ents[0].h = 36;
+    ents[0].color = "#a855f7"; ents[0].isMoto = true;
+    ents.push({ id: "mx_g", type: "platform", name: "Orange Dune", x: 1000, y: 400, w: 2000, h: 100, rot: 0, shape: "polygon", color: "#ff5400", scaleX: 1, scaleY: 1, opacity: 1 });
+    for (let x = 360; x <= 1760; x += 340) {
+      ents.push({ id: "mx_rmp_" + x, type: "platform", name: "Jump Ramp", x, y: 342, w: 140, h: 26, rot: -16, shape: "polygon", color: "#ff5400", scaleX: 1, scaleY: 1, opacity: 1 });
+      ents.push({ id: "mx_hz_" + x, type: "enemy", name: "Lava Pit", x: x + 150, y: 342, w: 36, h: 24, rot: 0, shape: "polygon", color: "#ff0055", scaleX: 1, scaleY: 1, opacity: 1 });
+      ents.push({ id: "mx_cn_" + x, type: "coin", name: "Nitro Orb", x: x + 70, y: 245, w: 20, h: 20, rot: 0, shape: "circle", color: "#ffbd00", points: 20, scaleX: 1, scaleY: 1, opacity: 1 });
+    }
+  } else if (tpl.cat === "pinball") {
+    ents[0].x = 225; ents[0].y = 140; ents[0].w = 26; ents[0].h = 26;
+    ents[0].color = "#ffffff"; ents[0].isPinball = true; ents[0].vx = 2.5; ents[0].vy = 1;
+    ents.push({ id: "pb_L", type: "platform", name: "Left Rail", x: 18, y: 400, w: 36, h: 800, rot: 0, shape: "polygon", color: "#0096c7", scaleX: 1, scaleY: 1, opacity: 1 });
+    ents.push({ id: "pb_R", type: "platform", name: "Right Rail", x: 432, y: 400, w: 36, h: 800, rot: 0, shape: "polygon", color: "#0096c7", scaleX: 1, scaleY: 1, opacity: 1 });
+    ents.push({ id: "pb_T", type: "platform", name: "Top Dome", x: 225, y: 20, w: 450, h: 40, rot: 0, shape: "polygon", color: "#0096c7", scaleX: 1, scaleY: 1, opacity: 1 });
+    const bmpPos = new Array(new Array(145, 240), new Array(305, 240), new Array(225, 355));
+    bmpPos.forEach((bp, i) => {
+      ents.push({ id: "pb_bmp_" + i, type: "coin", name: "Neon Bumper", x: bp[0], y: bp[1], w: 54, h: 54, rot: 0, shape: "circle", color: "#00b4d8", isBumper: true, points: 25, scaleX: 1, scaleY: 1, opacity: 1 });
+    });
+    ents.push({ id: "pb_flp_L", type: "platform", name: "Left Flipper", x: 145, y: 695, w: 115, h: 22, rot: 22, isFlipper: "left", shape: "polygon", color: "#0096c7", scaleX: 1, scaleY: 1, opacity: 1 });
+    ents.push({ id: "pb_flp_R", type: "platform", name: "Right Flipper", x: 305, y: 695, w: 115, h: 22, rot: -22, isFlipper: "right", shape: "polygon", color: "#0096c7", scaleX: 1, scaleY: 1, opacity: 1 });
+  } else if (tpl.cat === "jetpack") {
+    ents[0].x = 120; ents[0].y = 220; ents[0].w = 36; ents[0].h = 36;
+    ents[0].color = "#121216"; ents[0].isJetpack = true;
+    ents.push({ id: "jp_g", type: "platform", name: "Desert Floor", x: 1000, y: 425, w: 2000, h: 50, rot: 0, shape: "polygon", color: "#e76f51", scaleX: 1, scaleY: 1, opacity: 1 });
+    for (let x = 360; x <= 1760; x += 280) {
+      ents.push({
+        id: "jp_en_" + x, type: "enemy", name: "Sky Mine",
+        x, y: 110 + (x % 220), w: 34, h: 34, rot: 45,
+        shape: "polygon", color: "#121216", scaleX: 1, scaleY: 1, opacity: 1
+      });
+      ents.push({
+        id: "jp_cn_" + x, type: "coin", name: "Cloud Gem",
+        x: x + 130, y: 210, w: 18, h: 18, rot: 45,
+        shape: "polygon", color: "#ffffff", points: 15, scaleX: 1, scaleY: 1, opacity: 1
+      });
+    }
+  } else if (tpl.cat === "doodle_jump") {
+    ents[0].x = 225; ents[0].y = 650; ents[0].w = 34; ents[0].h = 34;
+    ents[0].color = "#ffffff"; ents[0].isGlowBall = true;
+    for (let y = 710; y >= -1600; y -= 130) {
+      const px = 85 + ((Math.abs(y) * 53) % 280);
+      ents.push({
+        id: "dj_pl_" + y, type: "platform", name: "Orange Pad",
+        x: px, y, w: 94, h: 22, rot: 0,
+        shape: "polygon", color: "#ff9e00", isWhiteRamp: true, scaleX: 1, scaleY: 1, opacity: 1
+      });
+      if (Math.abs(y) % 390 === 0) {
+        ents.push({
+          id: "dj_cn_" + y, type: "coin", name: "Star",
+          x: px, y: y - 34, w: 18, h: 18, rot: 0,
+          shape: "circle", color: "#ffd60a", points: 20, scaleX: 1, scaleY: 1, opacity: 1
+        });
+      }
+    }
+  } else if (tpl.cat === "fall_buttons") {
+    ents[0].x = 225; ents[0].y = 140; ents[0].w = 34; ents[0].h = 34;
+    ents[0].color = "#090d12"; ents[0].isDownBall = true;
+    for (let y = 260; y <= 2100; y += 220) {
+      const leftBar = (y / 220) % 2 === 0;
+      ents.push({
+        id: "fb_b_" + y, type: "enemy", name: "White Beam",
+        x: leftBar ? 140 : 310, y, w: 230, h: 24, rot: 0,
+        shape: "polygon", color: "#ffffff", isWhiteRamp: true, scaleX: 1, scaleY: 1, opacity: 1
+      });
+      ents.push({
+        id: "fb_c_" + y, type: "coin", name: "Gold Cube",
+        x: leftBar ? 330 : 120, y, w: 18, h: 18, rot: 0,
+        shape: "polygon", color: "#ffee00", isGoldCube: true, points: 20, scaleX: 1, scaleY: 1, opacity: 1
+      });
+    }
+  } else if (tpl.cat === "fall_switch") {
+    ents[0].x = 120; ents[0].y = 140; ents[0].w = 36; ents[0].h = 36;
+    ents[0].color = "#00f5ff"; ents[0].isGlowBall = true; ents[0].fsSide = -1;
+    for (let y = 320; y <= 2100; y += 230) {
+      const onLeft = (y / 230) % 2 === 0;
+      ents.push({
+        id: "fs_e_" + y, type: "enemy", name: "Neon Spike Bar",
+        x: onLeft ? 120 : 330, y, w: 150, h: 28, rot: 0,
+        shape: "polygon", color: "#ff1e7a", scaleX: 1, scaleY: 1, opacity: 1
+      });
+      ents.push({
+        id: "fs_c_" + y, type: "coin", name: "Energy Orb",
+        x: onLeft ? 330 : 120, y, w: 20, h: 20, rot: 0,
+        shape: "circle", color: "#ffffff", points: 20, scaleX: 1, scaleY: 1, opacity: 1
+      });
+    }
+  } else if (tpl.cat === "gravity_portal") {
+    ents[0].x = 120; ents[0].y = 200; ents[0].w = 34; ents[0].h = 34;
+    ents[0].color = "#ffffff"; ents[0].isGlowBall = true; ents[0].gravDir = 1;
+    ents.push({ id: "gp_top", type: "platform", name: "Top Beam", x: 1000, y: 65, w: 2000, h: 24, rot: 0, shape: "polygon", color: "#ffffff", scaleX: 1, scaleY: 1, opacity: 1 });
+    ents.push({ id: "gp_bot", type: "platform", name: "Bottom Beam", x: 1000, y: 385, w: 2000, h: 24, rot: 0, shape: "polygon", color: "#ffffff", scaleX: 1, scaleY: 1, opacity: 1 });
+    for (let x = 380; x <= 1680; x += 360) {
+      const onTop = (x / 360) % 2 === 0;
+      ents.push({
+        id: "gp_pt_" + x, type: "transform", name: "Gravity Portal",
+        x, y: 225, w: 22, h: 150, rot: 0,
+        shape: "polygon", color: "#00e5ff", isGravPortal: true, scaleX: 1, scaleY: 1, opacity: 1
+      });
+      ents.push({
+        id: "gp_sp_" + x, type: "enemy", name: "Beam Spike",
+        x: x + 160, y: onTop ? 92 : 358, w: 28, h: 28, rot: onTop ? 180 : 0,
+        shape: "polygon", color: "#ff1e7a", scaleX: 1, scaleY: 1, opacity: 1
+      });
+      ents.push({
+        id: "gp_cn_" + x, type: "coin", name: "Portal Star",
+        x: x + 160, y: onTop ? 340 : 110, w: 18, h: 18, rot: 0,
+        shape: "circle", color: "#ffd60a", points: 20, scaleX: 1, scaleY: 1, opacity: 1
+      });
+    }
+  } else if (tpl.cat === "dogfight") {
+    ents[0].x = 225; ents[0].y = 660; ents[0].w = 52; ents[0].h = 46;
+    ents[0].color = "#0096ff"; ents[0].isBlueTriShip = true; ents[0].dfAngle = -Math.PI / 2;
+    for (let y = 380; y >= -1600; y -= 210) {
+      const ex = 95 + ((Math.abs(y) * 41) % 260);
+      ents.push({
+        id: "df_e_" + y, type: "enemy", name: "Sky Interceptor",
+        x: ex, y, w: 38, h: 38, rot: 180, velX: (y % 420 === 0 ? 2.1 : -2.1),
+        shootsBack: true, shootInterval: 95,
+        shape: "polygon", color: "#ff1e56", scaleX: 1, scaleY: 1, opacity: 1
+      });
+      if (Math.abs(y) % 420 === 0) {
+        ents.push({
+          id: "df_c_" + y, type: "coin", name: "Air Medal",
+          x: 225, y: y - 95, w: 20, h: 20, rot: 0,
+          shape: "circle", color: "#f1c40f", points: 20, scaleX: 1, scaleY: 1, opacity: 1
+        });
+      }
+    }
+  } else if (tpl.cat === "shooter360") {
+    ents[0].x = 400; ents[0].y = 225; ents[0].w = 46; ents[0].h = 34;
+    ents[0].color = "#ff6b00"; ents[0].neonShip = true; ents[0].shipAngle = 0;
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2;
+      ents.push({
+        id: "s360_e_" + i, type: "enemy", name: "Arena Drone",
+        x: Math.round(400 + Math.cos(ang) * 260),
+        y: Math.round(225 + Math.sin(ang) * 170),
+        w: 30, h: 30, rot: 0, shape: "polygon", color: "#ff1e56",
+        isArenaDrone: true, scaleX: 1, scaleY: 1, opacity: 1
+      });
+    }
+  } else if (tpl.cat === "tower_defense") {
+    ents[0].x = 225; ents[0].y = 755; ents[0].w = 36; ents[0].h = 36;
+    ents[0].color = "#8a70b8"; ents[0].isTdController = true;
+    ents[0].selectedDir = "up"; ents[0].menuOpen = false;
+    ents[0].cursorX = 110; ents[0].cursorY = 540; ents[0].spawnCooldown = 40;
+    // Duas torres iniciais nas esquinas como nas imagens
+    ents.push({
+      id: "td_turret_1", type: "checkpoint", name: "Cannon Up 1",
+      x: 112, y: 615, w: 54, h: 54, rot: 0, turretDir: "up", fireTimer: 0,
+      shape: "polygon", color: "#ffffff", isTdTurret: true, scaleX: 1, scaleY: 1, opacity: 1
+    });
+    ents.push({
+      id: "td_turret_2", type: "checkpoint", name: "Cannon Up 2",
+      x: 332, y: 365, w: 54, h: 54, rot: 0, turretDir: "up", fireTimer: 22,
+      shape: "polygon", color: "#ffffff", isTdTurret: true, scaleX: 1, scaleY: 1, opacity: 1
+    });
   } else if (tpl.cat === "orbit") {
     const cx = 400, cy = 225, planetR = 115;
     ents[0].x = cx; ents[0].y = cy - planetR - 16; ents[0].w = 28; ents[0].h = 28;
@@ -1280,7 +1650,7 @@ BB.createFromTemplate = function () {
   this.panX = 0;
   document.getElementById("project-title").textContent = gameName;
   document.getElementById("preview-title").textContent = gameName;
-  const autoOrient = (tpl.id.toLowerCase().includes("portrait") || tpl.cat === "walljump" || tpl.cat === "chain" || tpl.cat === "zigzag" || tpl.cat === "vshooter" || tpl.cat === "downward" || tpl.cat === "tower_drop" || tpl.cat === "isocubes") ? "portrait" : "landscape";
+   const autoOrient = (tpl.id.toLowerCase().includes("portrait") || tpl.cat === "walljump" || tpl.cat === "chain" || tpl.cat === "zigzag" || tpl.cat === "vshooter" || tpl.cat === "downward" || tpl.cat === "tower_drop" || tpl.cat === "isocubes" || tpl.cat === "pivot_duel" || tpl.cat === "switch_twitch" || tpl.cat === "lock_star" || tpl.cat === "tower_defense" || tpl.cat === "dogfight" || tpl.cat === "fall_buttons" || tpl.cat === "fall_switch" || tpl.cat === "doodle_jump" || tpl.cat === "pop_lock" || tpl.cat === "pinball" || tpl.cat === "stacker" || tpl.cat === "swipeboard" || tpl.cat === "wall_reverse") ? "portrait" : "landscape";
   document.getElementById("set-orientation").value = autoOrient;
   this.setOrientation(autoOrient);
   this.closeModal("modal-creator");
