@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Relatório de Instalação - Ferramentas Gerador de APK</title>
+    <title>Guia de Instalação & Gerador APK — Buildbox HTML5</title>
     <style>
         :root {
             --bg-color: #0f172a;
@@ -33,8 +33,35 @@
         }
 
         .container {
-            max-width: 900px;
+            max-width: 960px;
             margin: 0 auto;
+        }
+
+        .top-nav {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+
+        .back-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            background-color: var(--card-bg);
+            color: var(--text-primary);
+            text-decoration: none;
+            padding: 0.5rem 1rem;
+            border-radius: 8px;
+            border: 1px solid var(--card-border);
+            font-size: 0.9rem;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        .back-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent);
         }
 
         header {
@@ -131,27 +158,51 @@
         .code-block pre {
             font-family: "Cascadia Code", "Fira Code", Consolas, Monaco, monospace;
             color: #e2e8f0;
-            font-size: 0.9rem;
+            font-size: 0.88rem;
         }
 
-        .copy-btn {
+        .bat-viewer {
+            max-height: 420px;
+            overflow-y: auto;
+            padding-top: 2.8rem;
+        }
+
+        .toolbar-btns {
             position: absolute;
             top: 0.5rem;
             right: 0.5rem;
+            display: flex;
+            gap: 0.5rem;
+            z-index: 10;
+        }
+
+        .action-btn {
             background-color: var(--card-bg);
             color: var(--text-primary);
             border: 1px solid var(--card-border);
             border-radius: 6px;
-            padding: 0.3rem 0.7rem;
-            font-size: 0.8rem;
+            padding: 0.35rem 0.8rem;
+            font-size: 0.82rem;
+            font-weight: 600;
             cursor: pointer;
             transition: all 0.2s;
         }
 
-        .copy-btn:hover {
+        .action-btn:hover {
             background-color: var(--accent);
             color: #0f172a;
             border-color: var(--accent);
+        }
+
+        .action-btn.download {
+            background-color: var(--success);
+            color: #0f172a;
+            border-color: var(--success);
+        }
+
+        .action-btn.download:hover {
+            background-color: #059669;
+            color: #ffffff;
         }
 
         ol.steps {
@@ -198,6 +249,7 @@
             border-left: 4px solid var(--warning);
             padding: 1.25rem;
             border-radius: 0 8px 8px 0;
+            margin-bottom: 1.5rem;
         }
 
         .alert-box h3 {
@@ -225,10 +277,270 @@
 <body>
 
 <div class="container">
+    <div class="top-nav">
+        <a href="index4.html" class="back-btn">← Voltar ao Editor (Buildbox HTML5)</a>
+        <span style="color: var(--text-secondary); font-size: 0.85rem;">Buildbox 2.11.0-1179 — APK Builder</span>
+    </div>
+
     <header>
-        <h1>Guia de Instalação — Gerador Unificado de APK</h1>
-        <p>Configuração exata do ambiente exigido pelo script <code>.bat</code> (Cordova + Android SDK + AdMob)</p>
+        <h1>Guia de Instalação & Gerador Unificado de APK</h1>
+        <p>Configuração do ambiente + Script <code>.bat</code> completo (Cordova + Android SDK + AdMob)</p>
     </header>
+
+    <section class="card" style="border-color: var(--accent);">
+        <div class="step-header">
+            <h2>⚙️ Script Gerador de APK (<code>gerar_apk.bat</code>)</h2>
+        </div>
+        <p style="color: var(--text-secondary); margin-bottom: 0.75rem;">
+            Salve este arquivo na mesma pasta onde você exporta o <code>index.zip</code> do seu jogo e execute com duplo clique após instalar as ferramentas abaixo:
+        </p>
+        <div class="code-block bat-viewer">
+            <div class="toolbar-btns">
+                <button class="action-btn" onclick="copyBat(this)">📋 Copiar Código</button>
+                <button class="action-btn download" onclick="downloadBat()">⬇ Baixar gerar_apk.bat</button>
+            </div>
+            <pre id="bat-source">@echo off
+if "%~1" neq "KEEP_OPEN" (
+    cmd /k "%~f0" KEEP_OPEN
+    exit /b
+)
+cd /d "%~dp0"
+cls
+echo =======================================================
+echo    GERADOR UNIFICADO DE APK (NORMAL + MULTIPLAYER)
+echo =======================================================
+
+setlocal EnableDelayedExpansion
+
+set "LOG_FILE=%~dp0relatorio_compilacao.txt"
+echo ======================================================= &gt; "%LOG_FILE%"
+echo RELATORIO DE COMPILACAO UNIFICADA - %DATE% %TIME% &gt;&gt; "%LOG_FILE%"
+echo ======================================================= &gt;&gt; "%LOG_FILE%"
+
+set "JAVA_HOME=C:\NVPACK\jdk1.8.0_77"
+set "ANDROID_HOME=C:\NVPACK\AndroidSDK"
+set "NODE_HOME=C:\Program Files\nodejs"
+set "GRADLE_HOME=C:\NVPACK\gradle-7.4.2"
+
+set "PATH=%JAVA_HOME%\bin;%NODE_HOME%;%APPDATA%\npm;%GRADLE_HOME%\bin;%ANDROID_HOME%\tools;%ANDROID_HOME%\platform-tools;%SystemRoot%\system32;%SystemRoot%"
+
+set "APP_NAME=GameApp"
+set "APP_ORIENTATION=landscape"
+set "APP_ID=com.rubens.appdozip"
+set "ADMOB_APP_ID=ca-app-pub-3940256099942544~3347511713"
+set "GAME_MODE=NORMAL"
+set "CACHE_DIR=projeto_base_offline"
+
+set "RAW_T=%TIME: =0%"
+set "VER_CODE=1%RAW_T:~0,2%%RAW_T:~3,2%%RAW_T:~6,2%%RAW_T:~9,2%"
+
+set "KEYSTORE_FILE=%~dp0minha_chave_release.keystore"
+set "KEY_ALIAS=rubens_game_key"
+set "KEY_PASS=123456"
+
+echo [1/5] Validando ferramentas e extraindo index.zip...
+echo -------------------------------------------------------
+call node -v &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
+if %errorlevel% neq 0 goto falha
+call gradle -v &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
+if %errorlevel% neq 0 goto falha
+if not exist "index.zip" (
+    echo ERRO: index.zip nao encontrado nesta pasta! &gt;&gt; "%LOG_FILE%"
+    goto falha
+)
+
+if not exist "%KEYSTORE_FILE%" (
+    echo Criando keystore oficial...
+    call keytool -genkey -v -keystore "%KEYSTORE_FILE%" -alias %KEY_ALIAS% -keyalg RSA -keysize 2048 -validity 10000 -storepass %KEY_PASS% -keypass %KEY_PASS% -dname "CN=Rubens, OU=GameDev, O=Studio, L=SaoPaulo, ST=SP, C=BR" &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
+)
+
+if exist "_meta_tmp" rmdir /s /q "_meta_tmp"
+mkdir "_meta_tmp"
+call tar -xf "index.zip" -C "_meta_tmp" &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
+
+(
+echo const fs = require('fs'^);
+echo let n = 'GameApp', o = 'landscape', b = 'com.rubens.appdozip', a = 'ca-app-pub-3940256099942544~3347511713', mode = 'NORMAL';
+echo if (fs.existsSync('_meta_tmp/manifest.json'^)^) {
+echo   const m = JSON.parse(fs.readFileSync('_meta_tmp/manifest.json', 'utf8'^)^);
+echo   if (m.name^) n = m.name;
+echo   if (m.orientation^) o = m.orientation;
+echo   if (m.bundle_id^) b = m.bundle_id;
+echo   if (m.admob_app_id^) a = m.admob_app_id;
+echo }
+echo if (fs.existsSync('_meta_tmp/index.html'^)^) {
+echo   const h = fs.readFileSync('_meta_tmp/index.html', 'utf8'^);
+echo   if (h.indexOf('"isMultiplayer":true'^) !== -1 ^|^| h.indexOf('mp_arena'^) !== -1 ^|^| h.indexOf('mp_coop'^) !== -1 ^|^| h.indexOf('mp_race'^) !== -1^) mode = 'MULTIPLAYER';
+echo }
+echo n = n.replace(/[^a-zA-Z0-9 _-]/g, ''^).trim(^) ^|^| 'GameApp';
+echo let parts = String(b^).toLowerCase(^).split('.'^).map(s =^&gt; s.replace(/[^a-z0-9]/g, ''^)^).filter(Boolean^);
+echo if (parts.length ^&lt; 2^) parts = ['com', 'rubens', parts[0] ^|^| 'gameapp'];
+echo if (/^[0-9]/.test(parts[parts.length - 1]^)^) parts[parts.length - 1] = 'app' + parts[parts.length - 1];
+echo b = parts.join('.'^);
+echo fs.writeFileSync('_meta_tmp/meta.env', 'NAME=' + n + '\r\nORIENT=' + o + '\r\nBID=' + b + '\r\nADMOB=' + a + '\r\nMODE=' + mode^);
+) &gt; "_meta_tmp\read_meta.js"
+
+call node "_meta_tmp\read_meta.js" &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
+
+for /f "tokens=1,2 delims==" %%A in (_meta_tmp\meta.env) do (
+    if "%%A"=="NAME" set "APP_NAME=%%B"
+    if "%%A"=="ORIENT" set "APP_ORIENTATION=%%B"
+    if "%%A"=="BID" set "APP_ID=%%B"
+    if "%%A"=="ADMOB" set "ADMOB_APP_ID=%%B"
+    if "%%A"=="MODE" set "GAME_MODE=%%B"
+)
+del /q "_meta_tmp\read_meta.js" "_meta_tmp\meta.env" &gt;nul 2&gt;&amp;1
+
+echo Projeto: %APP_NAME% ^| Modo: %GAME_MODE% ^| ID: %APP_ID% ^| VerCode: %VER_CODE%
+echo Projeto: %APP_NAME% ^| Modo: %GAME_MODE% ^| ID: %APP_ID% ^| VerCode: %VER_CODE% &gt;&gt; "%LOG_FILE%"
+
+echo.
+echo [2/5] Preparando base Cordova limpa...
+echo -------------------------------------------------------
+if exist "projeto_temp" rmdir /s /q "projeto_temp"
+
+if not exist "%CACHE_DIR%\platforms\android\CordovaLib" (
+    if exist "%CACHE_DIR%" rmdir /s /q "%CACHE_DIR%"
+    call cordova create "%CACHE_DIR%" com.rubens.baseapp "BaseApp" --no-telemetry &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
+    cd /d "%~dp0%CACHE_DIR%"
+    call cordova platform add android@10.1.2 --no-telemetry &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
+    call cordova plugin add admob-plus-cordova@1.28.0 --variable APP_ID_ANDROID=%ADMOB_APP_ID% --no-telemetry &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
+    echo sdk.dir=C\:\\NVPACK\\AndroidSDK&gt; local.properties
+    cd /d "%~dp0"
+)
+
+xcopy /e /i /h /y "%CACHE_DIR%" "projeto_temp" &gt;nul
+cd /d "%~dp0projeto_temp"
+
+echo.
+echo [3/5] Injetando jogo (%GAME_MODE%), icone e AndroidManifest...
+echo -------------------------------------------------------
+if exist "www" rmdir /s /q "www"
+mkdir "www"
+xcopy /e /i /h /y "%~dp0_meta_tmp\*" "www\" &gt;nul
+
+set "ICON_TAG="
+if exist "icon.png" del /q "icon.png" &gt;nul 2&gt;&amp;1
+if exist "www\icon.png" copy /y "www\icon.png" "icon.png" &gt;nul
+if exist "icon.png" set "ICON_TAG=&lt;icon src="icon.png" /&gt;"
+
+set "P1=www.w3"
+set "P2=schemas.android"
+set "P3=cordova.apache"
+set "NS_W3=http://%P1%.org/ns/widgets"
+set "NS_AND=http://%P2%.com/apk/res/android"
+set "NS_CDV=http://%P3%.org/ns/1.0"
+
+(
+echo ^&lt;?xml version='1.0' encoding='utf-8'?^&gt;
+echo ^&lt;widget id="%APP_ID%" version="1.0.9" android-versionCode="%VER_CODE%" xmlns="!NS_W3!" xmlns:android="!NS_AND!" xmlns:cdv="!NS_CDV!"^&gt;
+echo     ^&lt;name^&gt;%APP_NAME%^&lt;/name^&gt;
+echo     ^&lt;description^&gt;Buildbox HTML5 %GAME_MODE%^&lt;/description^&gt;
+echo     ^&lt;author email="contato@%APP_ID%" href="https://apache.org"^&gt;Rubens^&lt;/author^&gt;
+echo     ^&lt;content src="index.html" /^&gt;
+echo     ^&lt;access origin="*" /^&gt;
+echo     ^&lt;allow-intent href="http://*/*" /^&gt;
+echo     ^&lt;allow-intent href="https://*/*" /^&gt;
+echo     ^&lt;preference name="Orientation" value="%APP_ORIENTATION%" /^&gt;
+echo     ^&lt;preference name="Fullscreen" value="true" /^&gt;
+echo     ^&lt;preference name="AndroidXEnabled" value="true" /^&gt;
+echo     ^&lt;preference name="android-compileSdkVersion" value="33" /^&gt;
+echo     ^&lt;preference name="android-targetSdkVersion" value="33" /^&gt;
+echo     ^&lt;preference name="GradlePluginKotlinEnabled" value="true" /^&gt;
+echo     ^&lt;preference name="AndroidInsecureFileModeEnabled" value="true" /^&gt;
+echo     ^&lt;preference name="AndroidWebViewEngine" value="CDVWebViewEngine" /^&gt;
+echo     ^&lt;platform name="android"^&gt;
+echo         ^&lt;config-file parent="/manifest/application" target="AndroidManifest.xml"^&gt;
+echo             ^&lt;meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="%ADMOB_APP_ID%" /^&gt;
+echo         ^&lt;/config-file^&gt;
+echo         !ICON_TAG!
+echo     ^&lt;/platform^&gt;
+echo ^&lt;/widget^&gt;
+) &gt; config.xml
+
+call cordova prepare android --no-telemetry &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
+
+:: Garante que MainActivity.java exista na pasta do pacote %APP_ID%
+set "PKG_PATH=%APP_ID:.=\%"
+set "JAVA_DIR=platforms\android\app\src\main\java\%PKG_PATH%"
+if not exist "%JAVA_DIR%\MainActivity.java" (
+    if exist "platforms\android\app\src\main\java\com\rubens\baseapp" rmdir /s /q "platforms\android\app\src\main\java\com\rubens\baseapp"
+    mkdir "%JAVA_DIR%"
+    (
+        echo package %APP_ID%;
+        echo import android.os.Bundle;
+        echo import org.apache.cordova.*;
+        echo public class MainActivity extends CordovaActivity {
+        echo     @Override
+        echo     public void onCreate(Bundle savedInstanceState^) {
+        echo         super.onCreate(savedInstanceState^);
+        echo         loadUrl(launchUrl^);
+        echo     }
+        echo }
+    ) &gt; "%JAVA_DIR%\MainActivity.java"
+)
+
+echo.
+echo [4/5] Compilando APK Release...
+echo -------------------------------------------------------
+call cordova build android --release -- --packageType=apk &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
+if %errorlevel% neq 0 (
+    echo ERRO no cordova build android &gt;&gt; "%LOG_FILE%"
+    goto falha
+)
+
+set "RAW_APK="
+for /f "delims=" %%F in ('dir /b /s "platforms\android\app\build\outputs\apk\release\*.apk" 2^&gt;nul') do set "RAW_APK=%%F"
+
+if not defined RAW_APK (
+    echo ERRO: APK nao gerado! &gt;&gt; "%LOG_FILE%"
+    goto falha
+)
+
+echo.
+echo [5/5] Alinhando (zipalign) e Assinando (apksigner V1+V2+V3)...
+echo -------------------------------------------------------
+set "ZIPALIGN="
+set "APKSIGNER_JAR="
+for /f "delims=" %%F in ('dir /b /s "%ANDROID_HOME%\build-tools\zipalign.exe" 2^&gt;nul') do set "ZIPALIGN=%%F"
+for /f "delims=" %%F in ('dir /b /s "%ANDROID_HOME%\build-tools\apksigner.jar" 2^&gt;nul') do set "APKSIGNER_JAR=%%F"
+
+if not defined ZIPALIGN goto falha
+if not defined APKSIGNER_JAR goto falha
+
+"!ZIPALIGN!" -p -f -v 4 "!RAW_APK!" "aligned_release.apk" &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
+java -jar "!APKSIGNER_JAR!" sign --ks "%KEYSTORE_FILE%" --ks-key-alias %KEY_ALIAS% --ks-pass pass:%KEY_PASS% --key-pass pass:%KEY_PASS% --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out "final_signed.apk" "aligned_release.apk" &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
+java -jar "!APKSIGNER_JAR!" verify --verbose "final_signed.apk" &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
+if %errorlevel% neq 0 goto falha
+
+copy /y "final_signed.apk" "%~dp0%APP_NAME%_GooglePlay.apk" &gt;nul
+cd /d "%~dp0"
+if exist "_meta_tmp" rmdir /s /q "_meta_tmp"
+if exist "projeto_temp" rmdir /s /q "projeto_temp"
+
+echo SUCESSO TOTAL! APK pronto: %APP_NAME%_GooglePlay.apk &gt;&gt; "%LOG_FILE%"
+echo.
+echo =======================================================
+echo    SUCESSO! APK GERADO: %APP_NAME%_GooglePlay.apk
+echo    Modo detectado: %GAME_MODE% ^| ID: %APP_ID%
+echo =======================================================
+echo =======================================================
+start notepad "%LOG_FILE%"
+goto fim
+
+:falha
+echo.
+echo =======================================================
+echo          ERRO NA COMPILACAO - ABRINDO LOG
+echo =======================================================
+cd /d "%~dp0"
+if exist "_meta_tmp" rmdir /s /q "_meta_tmp"
+start notepad "%LOG_FILE%"
+
+:fim
+pause</pre>
+        </div>
+    </section>
 
     <section class="card">
         <h2>📋 Resumo das Pastas Exigidas pelo Script</h2>
@@ -320,7 +632,9 @@
             <li>Abra o Prompt de Comando (CMD) na pasta <code>bin</code> e execute o comando abaixo para instalar os pacotes obrigatórios:</li>
         </ol>
         <div class="code-block">
-            <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            <div class="toolbar-btns">
+                <button class="action-btn" onclick="copySnippet(this)">Copiar</button>
+            </div>
             <pre>sdkmanager.bat --sdk_root=C:\NVPACK\AndroidSDK "platform-tools" "platforms;android-33" "build-tools;33.0.2"</pre>
         </div>
         <ol class="steps" start="4">
@@ -356,27 +670,30 @@
             <li>Execute o comando abaixo para instalar a versão recomendada:</li>
         </ol>
         <div class="code-block">
-            <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            <div class="toolbar-btns">
+                <button class="action-btn" onclick="copySnippet(this)">Copiar</button>
+            </div>
             <pre>npm install -g cordova@11.1.0</pre>
         </div>
     </section>
 
     <section class="alert-box">
-        <h3>⚠️ Observação sobre o Modo Offline</h3>
+        <h3>⚠️ Como usar o Gerador e Modo Offline</h3>
         <ul>
+            <li><strong>Como compilar:</strong> Exporte seu jogo no Buildbox HTML5, renomeie/salve o pacote como <code>index.zip</code> na mesma pasta do <code>gerar_apk.bat</code> e execute o <code>.bat</code>.</li>
             <li><strong>Na primeira execução:</strong> Mantenha o computador <strong>conectado à internet</strong> para que o script baixe o <code>cordova-android@10.1.2</code>, o plugin <code>admob-plus-cordova@1.28.0</code> e as dependências do Gradle ao criar a pasta <code>projeto_base_offline</code>.</li>
             <li><strong>Nas próximas execuções:</strong> Com a pasta <code>projeto_base_offline</code> já salva no mesmo diretório do <code>.bat</code>, todas as compilações seguintes ocorrerão <strong>100% offline</strong>.</li>
         </ul>
     </section>
 
     <footer>
-        Relatório gerado automaticamente com base na estrutura do script Gerador Unificado de APK.
+        Buildbox 2.11.0-1179 — HTML5 Edition • Manual de Instalação & Compilação APK
     </footer>
 </div>
 
 <script>
-    function copyCode(btn) {
-        const pre = btn.nextElementSibling;
+    function copySnippet(btn) {
+        const pre = btn.parentElement.nextElementSibling;
         navigator.clipboard.writeText(pre.innerText).then(() => {
             const original = btn.innerText;
             btn.innerText = "Copiado!";
@@ -388,6 +705,35 @@
                 btn.style.color = "";
             }, 2000);
         });
+    }
+
+    function copyBat(btn) {
+        const pre = document.getElementById('bat-source');
+        navigator.clipboard.writeText(pre.innerText).then(() => {
+            const original = btn.innerText;
+            btn.innerText = "✓ Código Copiado!";
+            btn.style.backgroundColor = "#10b981";
+            btn.style.color = "#0f172a";
+            setTimeout(() => {
+                btn.innerText = original;
+                btn.style.backgroundColor = "";
+                btn.style.color = "";
+            }, 2000);
+        });
+    }
+
+    function downloadBat() {
+        const content = document.getElementById('bat-source').innerText;
+        const crlfContent = content.replace(/\r?\n/g, "\r\n");
+        const blob = new Blob([crlfContent], { type: 'application/octet-stream' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'gerar_apk.bat';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
     }
 
     function toggleDone(checkbox) {
