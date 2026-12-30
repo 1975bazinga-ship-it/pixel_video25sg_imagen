@@ -329,56 +329,76 @@
         <button class="stab" onclick="BB.switchSettingsTab('controllers', this)">Controllers</button>
         <button class="stab" onclick="BB.switchSettingsTab('ads', this)">Advertisements</button>
       </div>
-      <div id="stab-general" class="stab-body">
-        <div class="grid-2">
-          <label>Full Game Name <input type="text" id="set-gamename" value="Platformer" onchange="BB.updateProjectMeta()" /></label>
-          <label>Score Type
-            <select id="set-scoretype">
-              <option value="distance">Distance</option>
-              <option value="coins">Coins Collected</option>
-              <option value="points">Points Collected</option>
-            </select>
-          </label>
-          <label>Orientation
-            <select id="set-orientation" onchange="BB.setOrientation(this.value)">
-              <option value="landscape">Landscape (800x450)</option>
-              <option value="portrait">Portrait (450x800)</option>
-            </select>
-          </label>
-          <label>Screen Adjustment
-            <select id="set-screenadj">
-              <option value="default">Default</option>
-              <option value="fit-width">Fit To Width</option>
-              <option value="fit-height">Fit To Height</option>
-            </select>
-          </label>
-          <label>Application Store
-            <select>
-              <option>Apple iOS App Store</option>
-              <option>Google Play Store</option>
-              <option>Windows Store</option>
-              <option>Steam Store</option>
-            </select>
-          </label>
-          <label>Bundle ID <input type="text" placeholder="com.studio.platformer" /></label>
+    <div id="stab-general" class="stab-body">
+      <div class="grid-2">
+        <label>Full Game Name <input type="text" id="set-gamename" value="Platformer" onchange="BB.updateProjectMeta()" /></label>
+        <label>Score Type
+          <select id="set-scoretype" onchange="BB.updateProjectMeta()">
+            <option value="distance">Distance</option>
+            <option value="coins">Coins Collected</option>
+            <option value="points">Points Collected</option>
+          </select>
+        </label>
+        <label>Orientation
+          <select id="set-orientation" onchange="BB.setOrientation(this.value)">
+            <option value="landscape">Landscape (800x450)</option>
+            <option value="portrait">Portrait (450x800)</option>
+          </select>
+        </label>
+        <label>Screen Adjustment
+          <select id="set-screen-adj" onchange="BB.updateProjectMeta()">
+            <option value="default">Default</option>
+            <option value="fit_height">Fit To Height</option>
+            <option value="fit_width">Fit To Width</option>
+            <option value="auto">Auto (Fill Screen)</option>
+          </select>
+        </label>
+        <label>Application Store
+          <select id="set-store" onchange="BB.updateProjectMeta()">
+            <option>Google Play Store</option>
+            <option>Apple iOS App Store</option>
+            <option>Web / HTML5</option>
+            <option>Windows / Steam Store</option>
+          </select>
+        </label>
+        <label>Bundle ID (APK Package) <input type="text" id="set-bundleid" placeholder="com.studio.platformer" onchange="BB.updateProjectMeta()" /></label>
+      </div>
+    </div>
+    <div id="stab-controllers" class="stab-body hidden">
+      <div class="grid-2">
+        <label>Move Left <input type="text" id="ctrl-left" value="ArrowLeft" /></label>
+        <label>Move Right <input type="text" id="ctrl-right" value="ArrowRight" /></label>
+        <label>Jump <input type="text" id="ctrl-jump" value="Space" /></label>
+        <label>Shoot <input type="text" id="ctrl-shoot" value="KeyZ" /></label>
+      </div>
+    </div>
+    <div id="stab-ads" class="stab-body hidden">
+      <div class="grid-2">
+        <label>Google AdMob App ID <input type="text" id="ad-appid" placeholder="ca-app-pub-3940256099942544~3347511713" onchange="BB.updateAdSettings()" /></label>
+        <label>AdMob Banner Unit ID <input type="text" id="ad-banner" placeholder="ca-app-pub-3940256099942544/6300978111" onchange="BB.updateAdSettings()" /></label>
+        <label>AdMob Interstitial Unit ID <input type="text" id="ad-interstitial" placeholder="ca-app-pub-3940256099942544/1033173712" onchange="BB.updateAdSettings()" /></label>
+        <label>AdMob Rewarded Unit ID (+50 Coins) <input type="text" id="ad-rewarded" placeholder="ca-app-pub-3940256099942544/5224354917" onchange="BB.updateAdSettings()" /></label>
+        <label>Interstitial Frequency (Game Overs) <input type="number" id="ad-freq" min="1" max="20" value="2" onchange="BB.updateAdSettings()" /></label>
+        <label>Banner Position
+          <select id="ad-pos" onchange="BB.updateAdSettings()">
+            <option value="bottom">Bottom (Rodapé)</option>
+            <option value="top">Top (Topo)</option>
+          </select>
+        </label>
+        <label style="flex-direction:row;align-items:center;gap:8px;padding-top:14px;cursor:pointer;">
+          <input type="checkbox" id="ad-testmode" checked onchange="BB.updateAdSettings()" style="width:16px;height:16px;accent-color:#f39c12;" />
+          Modo Teste (Simular Anúncios)
+        </label>
+      </div>
+      <div style="margin-top:10px;padding:8px;background:#1e1e1e;border:1px solid #3a3a3a;border-radius:4px;font-size:11px;color:#bbb;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+        <span>Plataformas compatíveis:</span>
+        <div style="display:flex;gap:10px;">
+          <a href="https://google.com" target="_blank" style="color:#f39c12;text-decoration:none;font-weight:bold;">↗ Google AdMob</a>
+          <a href="https://google.com" target="_blank" style="color:#2ecc71;text-decoration:none;font-weight:bold;">↗ Google AdSense</a>
+          <a href="https://unity.com" target="_blank" style="color:#00e5ff;text-decoration:none;font-weight:bold;">↗ Unity Ads</a>
         </div>
       </div>
-      <div id="stab-controllers" class="stab-body hidden">
-        <div class="grid-2">
-          <label>Move Left <input type="text" id="ctrl-left" value="ArrowLeft" /></label>
-          <label>Move Right <input type="text" id="ctrl-right" value="ArrowRight" /></label>
-          <label>Jump <input type="text" id="ctrl-jump" value="Space" /></label>
-          <label>Shoot <input type="text" id="ctrl-shoot" value="KeyZ" /></label>
-        </div>
-      </div>
-      <div id="stab-ads" class="stab-body hidden">
-        <div class="grid-2">
-          <label>AdMob Banner <input type="text" placeholder="ca-app-pub-..." /></label>
-          <label>AdMob Interstitial <input type="text" placeholder="ca-app-pub-..." /></label>
-          <label>Chartboost ID <input type="text" placeholder="App ID" /></label>
-          <label>AppLovin SDK Key <input type="text" placeholder="SDK Key" /></label>
-        </div>
-      </div>
+    </div>
       <div class="modal-footer">
         <button class="btn-orange" onclick="BB.closeModal('modal-settings')">OK</button>
       </div>
@@ -579,7 +599,8 @@
 
   <input type="file" id="json-loader" accept=".json" hidden />
 
-  <script src="editor.js"></script>
+  <script src="jszip.min.js"></script>
+<script src="editor.js"></script>
   <script src="engine.js"></script>
 </body>
 </html>
