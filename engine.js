@@ -366,7 +366,7 @@ const BBEngine = {
   },
 
   stop() {
-	this.exportTestReport();
+	
     this.running = false;
     this.stopAllEntityAudios();
     this.syncScreenAudio(null);
