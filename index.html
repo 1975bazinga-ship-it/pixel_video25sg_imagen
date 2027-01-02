@@ -1,399 +1,395 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>pixel art Super pixelizador Pro 2027</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Estúdio Criativo HTML5 — Jogos, Animação em Ossos &amp; Pixel Art</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
-    html, body { height: 100%; overflow: hidden; }
-    body { background: #0d0d11; color: #e4e4e7; display: flex; }
-
-    /* --- PAINEL ESQUERDO --- */
-    aside { width: 430px; min-width: 430px; background: #1a1a22; border-right: 1px solid #2e2e3a; padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; z-index: 10; }
-    h1 { font-size: 15px; color: #00ffcc; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #2e2e3a; padding-bottom: 8px; }
-    section { background: #22222c; padding: 10px; border-radius: 6px; border: 1px solid #2f2f3d; display: flex; flex-direction: column; gap: 8px; }
-    h2 { font-size: 12px; color: #a1a1aa; text-transform: uppercase; display: flex; justify-content: space-between; align-items: center; }
-    label { font-size: 12px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-    select, input[type="text"], input[type="number"] { background: #14141a; color: #fff; border: 1px solid #3f3f4e; padding: 5px 8px; border-radius: 4px; font-size: 12px; width: 100%; }
-    input[type="range"] { width: 100%; accent-color: #00ffcc; cursor: pointer; }
-    input[type="color"] { border: none; width: 32px; height: 24px; background: transparent; cursor: pointer; }
-    .row { display: flex; gap: 6px; align-items: center; }
-    button { background: #2d2d3a; color: #fff; border: 1px solid #454558; padding: 6px 10px; border-radius: 4px; font-size: 12px; cursor: pointer; font-weight: 600; transition: 0.15s; }
-    button:hover { background: #3d3d4e; }
-    button.primary { background: #00d4aa; color: #091512; border-color: #00ffcc; }
-    button.primary:hover { background: #00ffcc; }
-    button.danger { background: #e11d48; border-color: #fb7185; }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
-    button.eyedropper-active { background: #ff0066 !important; color: #fff !important; border-color: #ff66a3 !important; animation: pulse 1s infinite; }
-    @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.7; } 100% { opacity: 1; } }
-
-    /* --- ÁREA DIREITA --- */
-    main { flex: 1; display: flex; flex-direction: column; background: #0d0d11; min-width: 0; }
-    header { background: #181820; padding: 10px 16px; border-bottom: 1px solid #2e2e3a; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; z-index: 10; }
-    
-    /* O SEGREDO DO ZOOM ESTÁ AQUI */
-    .canvas-area { 
-      flex: 1; 
-      overflow: auto; 
-      position: relative; 
-      background-image: linear-gradient(45deg, #16161d 25%, transparent 25%), linear-gradient(-45deg, #16161d 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #16161d 75%), linear-gradient(-45deg, transparent 75%, #16161d 75%); 
-      background-size: 20px 20px; 
-      background-position: 0 0, 0 10px, 10px -10px, -10px 0; 
-      cursor: grab;
+    :root {
+      --bg: #0b0d13;
+      --card: #141824;
+      --card-hover: #1b2132;
+      --border: #262e42;
+      --text: #e6edf3;
+      --muted: #9aa5b4;
+      --accent-game: #f39c12;
+      --accent-bones: #00e5ff;
+      --accent-editor: #a855f7;
+      --accent-pixel: #2ecc71;
     }
-    .canvas-area:active { cursor: grabbing; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #161d2e 0%, var(--bg) 65%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      text-align: center;
+      padding: 36px 20px 22px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(11, 13, 19, 0.75);
+      backdrop-filter: blur(8px);
+    }
+    header h1 {
+      font-size: clamp(1.6rem, 3vw, 2.3rem);
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+      background: linear-gradient(90deg, #f39c12, #00e5ff, #2ecc71);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    header p {
+      color: var(--muted);
+      font-size: 0.98rem;
+      max-width: 720px;
+      margin: 0 auto;
+    }
 
-    .canvas-wrapper {
-      /* Usa flex para centralizar o canvas quando ele for menor que a tela */
+    /* BARRA DE 4 GUIAS DE ACESSO */
+    .tabs-nav {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      padding: 20px 16px 8px;
+      max-width: 1180px;
+      margin: 0 auto;
+      width: 100%;
+    }
+    .tab-btn {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 12px 18px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 0.92rem;
       display: flex;
       align-items: center;
-      justify-content: center;
-      /* Força o container a ser maior que a tela para gerar barras de rolagem */
-      min-width: 100%;
-      min-height: 100%;
-      width: max-content;
-      height: max-content;
-      padding: 40px;
+      gap: 8px;
+      transition: all 0.2s ease;
+    }
+    .tab-btn:hover { background: var(--card-hover); transform: translateY(-2px); }
+    .tab-btn.active[data-tab="tab-game"] { border-color: var(--accent-game); box-shadow: 0 0 18px rgba(243, 156, 18, 0.25); color: var(--accent-game); }
+    .tab-btn.active[data-tab="tab-bones"] { border-color: var(--accent-bones); box-shadow: 0 0 18px rgba(0, 229, 255, 0.25); color: var(--accent-bones); }
+    .tab-btn.active[data-tab="tab-editor"] { border-color: var(--accent-editor); box-shadow: 0 0 18px rgba(168, 85, 247, 0.25); color: var(--accent-editor); }
+    .tab-btn.active[data-tab="tab-pixel"] { border-color: var(--accent-pixel); box-shadow: 0 0 18px rgba(46, 204, 113, 0.25); color: var(--accent-pixel); }
+
+    .badge-dev {
+      background: rgba(243, 156, 18, 0.18);
+      border: 1px solid var(--accent-game);
+      color: var(--accent-game);
+      font-size: 0.7rem;
+      padding: 2px 7px;
+      border-radius: 99px;
+      text-transform: uppercase;
     }
 
-    canvas { 
-      box-shadow: 0 10px 30px rgba(0,0,0,0.7); 
-      image-rendering: pixelated; 
-      max-width: none; 
-      transform-origin: center; /* O Zoom cresce a partir do centro */
-      pointer-events: none; /* O clique do mouse passa direto para o wrapper, facilitando o Pan */
+    main {
+      max-width: 1180px;
+      width: 100%;
+      margin: 14px auto 40px;
+      padding: 0 16px;
+      flex: 1;
     }
-    canvas.picking { pointer-events: auto; cursor: crosshair !important; outline: 2px solid #ff0066; }
 
-    footer { background: #181820; padding: 8px 16px; border-top: 1px solid #2e2e3a; display: flex; align-items: center; gap: 10px; font-size: 12px; z-index: 10; }
-    .palette-preview { display: flex; height: 14px; border-radius: 3px; overflow: hidden; border: 1px solid #3f3f4e; }
-    .palette-preview div { flex: 1; }
-    .status-badge { font-size: 11px; color: #00ffcc; background: #0f2924; padding: 3px 8px; border-radius: 4px; border: 1px solid #00ffcc44; }
-    .progress-bar { width: 100%; height: 6px; background: #2e2e3a; border-radius: 3px; overflow: hidden; display: none; }
-    .progress-bar.active { display: block; }
-    .progress-bar div { height: 100%; background: #00ffcc; width: 0%; transition: width 0.2s; }
+    /* PAINEL DETALHADO DA GUIA SELECIONADA */
+    .tab-panel {
+      display: none;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 26px;
+      margin-bottom: 28px;
+      animation: fadeIn 0.22s ease;
+    }
+    .tab-panel.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 
-    .layer-card { background: #17171f; border: 1px solid #30303f; border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 7px; transition: border-left-color 0.2s; }
-    .layer-header { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; color: #f4f4f5; }
-    .swatches-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: 100%; }
-    .swatch-slot { padding: 3px; background: #22222c; border: 1px solid #383848; border-radius: 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-    .swatch-slot.disabled-slot { opacity: 0.45; }
-    .swatch-top { display: flex; align-items: center; gap: 3px; width: 100%; justify-content: space-between; }
-    .swatch-slot .btn-drop { font-size: 10px; padding: 2px 3px; }
-    .swatch-slot .btn-clear-slot { font-size: 9px; padding: 1px 3px; background: #2a181e; border-color: #5c2838; color: #fda4af; }
-    .swatch-slot input[type="color"] { width: 22px; height: 20px; }
-    
-    .divider { height: 2px; background: linear-gradient(90deg, transparent, #00ffcc66, transparent); border-radius: 2px; margin: 4px 0; }
-    .hint { font-size: 10px; color: #71717a; line-height: 1.4; }
-    #framesBar button { min-width: 40px; }
+    .panel-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+    .panel-top h2 { font-size: 1.55rem; margin-bottom: 6px; }
+    .panel-top p { color: var(--muted); font-size: 0.95rem; max-width: 720px; }
+
+    .launch-btn {
+      text-decoration: none;
+      padding: 13px 24px;
+      border-radius: 9px;
+      font-weight: 800;
+      font-size: 0.96rem;
+      color: #0b0d13;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: transform 0.15s ease, filter 0.15s ease;
+      white-space: nowrap;
+    }
+    .launch-btn:hover { transform: scale(1.03); filter: brightness(1.08); }
+    .btn-game { background: var(--accent-game); }
+    .btn-bones { background: var(--accent-bones); }
+    .btn-editor { background: var(--accent-editor); color: #fff; }
+    .btn-pixel { background: var(--accent-pixel); }
+
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+    }
+    .feat-box {
+      background: #0f131d;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 15px;
+    }
+    .feat-box h3 { font-size: 0.96rem; margin-bottom: 6px; color: #fff; }
+    .feat-box p { font-size: 0.85rem; color: var(--muted); line-height: 1.5; }
+
+    /* VISÃO GERAL DAS 4 FERRAMENTAS (ACESSO RÁPIDO) */
+    .quick-title {
+      font-size: 1.05rem;
+      color: var(--muted);
+      margin-bottom: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+    .cards-overview {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(255px, 1fr));
+      gap: 14px;
+    }
+    .mini-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .mini-card h4 { font-size: 1.05rem; margin-bottom: 6px; }
+    .mini-card p { font-size: 0.84rem; color: var(--muted); line-height: 1.45; }
+    .mini-card a {
+      text-decoration: none;
+      text-align: center;
+      padding: 9px 14px;
+      border-radius: 7px;
+      font-weight: 700;
+      font-size: 0.86rem;
+      background: #1f2638;
+      color: #fff;
+      border: 1px solid var(--border);
+      transition: 0.15s;
+    }
+    .mini-card a:hover { border-color: #fff; background: #29324a; }
+
+    footer {
+      text-align: center;
+      padding: 18px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
   </style>
-  <!-- Outras tags existentes -->
-  <link rel="icon" type="image/png" href="favicon.png">
 </head>
 <body>
-  <iframe id="framePixelEditor" src="index2.html" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; border:none; z-index:9998; background:#09090b;"></iframe>
-  <iframe id="frameAnimationBox" src="index3.html" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; border:none; z-index:9998; background:#09090b;"></iframe>
-  <iframe id="frameBuildboxClone" src="index4.html" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; border:none; z-index:9998; background:#09090b;"></iframe>
-  
-  <button id="btnVoltarPixelizador" onclick="document.getElementById('framePixelEditor').style.display='none'; document.getElementById('frameAnimationBox').style.display='none'; document.getElementById('frameBuildboxClone').style.display='none'; this.style.display='none';" style="display:none; position:fixed; bottom:510px; right:8px; z-index:9999; background:#FFFF00; color:#09090b; border:4px solid #09090b; border-radius:4px; padding:4px 8px; font-weight:bold; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,0.7);">⬅</button>
 
+  <header>
+    <h1>Estúdio Criativo HTML5 — 2027</h1>
+    <p>Suite completa no navegador para criar jogos 2D, animar personagens com esqueleto em ossos, desenhar pixel art quadro a quadro e converter vídeos em sprites retrô.</p>
+  </header>
 
-<aside>
-  <div style="display:flex; gap:6px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-bottom:8px;">
-    <h1 style="margin:0; font-size:15px;">🕹️ pixel art Super pixelizador Pro 2027</h1>
-    
-    <button id="tabPixelEditor" onclick="document.getElementById('framePixelEditor').style.display='block'; document.getElementById('btnVoltarPixelizador').style.display='block';" style="background:#FFFF00; color:#09090b; border:none; border-radius:5px; padding:4px 9px; font-size:15px; font-weight:bold; cursor:pointer;" title="Abrir Pixel Editor (index2.html)">🕹️ Pixel Editor 2027</button>
-    
-    <button id="tabAnimationBox" onclick="document.getElementById('frameAnimationBox').style.display='block'; document.getElementById('btnVoltarPixelizador').style.display='block';" style="background:#F39C12; color:#09090b; border:none; border-radius:5px; padding:4px 9px; font-size:15px; font-weight:bold; cursor:pointer; margin-left:5px;" title="Abrir Animationbox (index3.html)">🎬 Animationbox</button>
-
-    <button id="tabBuildboxClone" onclick="document.getElementById('frameBuildboxClone').style.display='block'; document.getElementById('btnVoltarPixelizador').style.display='block';" style="background:#00E676; color:#09090b; border:none; border-radius:5px; padding:4px 9px; font-size:15px; font-weight:bold; cursor:pointer; margin-left:5px;" title="Abrir Buildbox-clone (index4.html)">📦 Buildbox-clone</button>
-  </div>
-
-	<div class="control-group" id="textControlsPanel">
-  <h3>📝 Camadas de Texto (3 Caixas)</h3>
-  
-   <div class="row" style="margin-bottom: 8px;">
-    <input type="file" id="projectFileInput" accept=".json" style="display:none">
-    <button id="btnSaveProject" class="primary" style="flex: 1;">💾 Salvar Projeto (.JSON)</button>
-    <button id="btnLoadProject" style="flex: 1;">📂 Carregar Projeto</button>
-  </div>
-  
-  <div class="row" style="margin-bottom: 8px;">
-    <input type="file" id="fontFileInput" accept=".ttf,.otf,.woff,.woff2" style="display:none">
-    <button id="btnImportFont" class="btn secondary" style="width: 100%;">🔤 Importar Fonte (.TTF / .OTF / .WOFF)</button>
-  </div>
-  <div id="loadedFontsList" style="font-size: 11px; color: #00ffcc; margin-bottom: 8px;">Fontes: Padrão (Arial / Monospace)</div>
-
-  <!-- Os 3 blocos de texto serão gerados via JS aqui -->
-  <div id="textBoxesContainer" style="display: flex; flex-direction: column; gap: 10px;"></div>
-</div>
-	
-    <section>
-      <h2>🎛 Controles Globais</h2>
-      <label>Tamanho do Bloco: <strong id="lblBloco">2 px</strong></label>
-      <input type="range" id="rangeBloco" min="1" max="40" value="2">
-      <label>Paleta Base (fundo / restante): <span id="paletaCount" style="font-size:10px;color:#71717a;">0</span></label>
-      <select id="selectPaleta"></select>
-      <div id="palettePreview" class="palette-preview"></div>
-	        <div id="palettePreview" class="palette-preview"></div>
-      <div class="row">
-        <input type="file" id="paletteImgInput" accept="image/png,image/jpeg,image/webp" style="display:none">
-        <button id="btnImportPaletteImg" style="width: 100%;">🎨 Importar Paleta (.PNG 256x1 / 256x6)</button>
-      </div>
-      <div class="row">
-        <input type="color" id="customColor" value="#ff0055">
-        <button id="btnAddCustom">+ Cor</button>
-        <button id="btnUseCustom">Usar Custom</button>
-        <button id="btnClearCustom">Limpar</button>
-      </div>
-      <label>Estilo Base: <span id="estiloCount" style="font-size:10px;color:#71717a;">0</span></label>
-      <select id="selectEstilo"></select>
-      <div class="row">
-        <label><input type="checkbox" id="chkGrade"> Grade</label>
-        <label><input type="checkbox" id="chkContorno"> Contorno Preto</label>
-      </div>
-      <label>Força do Contorno: <strong id="lblContornoForca">50</strong></label>
-      <input type="range" id="rangeContornoForca" min="0" max="255" value="50">
-      <label>Brilho: <strong id="lblBrilho">0</strong></label>
-      <input type="range" id="rangeBrilho" min="-100" max="100" value="0">
-      <label>Contraste: <strong id="lblContraste">0</strong></label>
-      <input type="range" id="rangeContraste" min="-100" max="100" value="0">
-      <div class="row">
-        <label><input type="checkbox" id="chkChroma"> Chroma</label>
-        <input type="color" id="chromaColor" value="#00ff00">
-        <button id="btnCornerColor">✨ Cantos</button>
-      </div>
-      <label>Tolerância Chroma: <strong id="lblTol">35</strong></label>
-      <input type="range" id="rangeTol" min="5" max="150" value="35">
-      <div class="divider"></div>
-      <p class="hint">Esses controles se aplicam ao <strong>fundo/restante</strong> em qualquer modo. No modo <strong>20 Camadas</strong>, cada camada sobrescreve com sua própria paleta/estilo.</p>
-    </section>
-
-    <section>
-      <h2>💾 Exportar Imagem / Vídeo</h2>
-      <div class="row">
-        <input type="text" id="fileName" value="pixel_art" placeholder="Nome">
-        <select id="exportFormat" style="width: 110px;">
-          <option value="png">PNG</option>
-          <option value="jpeg">JPG</option>
-        </select>
-      </div>
-      <button class="primary" id="btnDownloadImg">💾 Baixar Imagem / Frame</button>
-      <button id="btnRecordVideo">⏺ Gravar Vídeo (.WEBM)</button>
-    </section>
-
-    <section>
-      <h2>📦 Sequência .ZIP</h2>
-      <label>FPS: <strong id="lblFps">12</strong></label>
-      <input type="range" id="rangeFps" min="1" max="30" value="12">
-      <label>Duração (s): <strong id="lblDur">3</strong></label>
-      <input type="range" id="rangeDur" min="1" max="600" value="3">
-      <button class="primary" id="btnExportZip" style="width:100%">📦 Exportar .ZIP (PNG)</button>
-      <div class="progress-bar" id="zipProgress"><div></div></div>
-      <span id="zipStatus" style="font-size: 11px; color: #a1a1aa;"></span>
-      <p class="hint">Se houver múltiplas imagens carregadas, o botão <strong>Exportar Todos os Frames</strong> na barra de frames gera um ZIP com todas.</p>
-    </section>
-
-    <section>
-      <h2>🎞️ GIF Animado</h2>
-      <label>FPS: <strong id="lblGifFps">10</strong></label>
-      <input type="range" id="rangeGifFps" min="2" max="30" value="10">
-      <label>Duração (s): <strong id="lblGifDur">3</strong></label>
-      <input type="range" id="rangeGifDur" min="1" max="30" value="3">
-      <label>Qualidade: <strong id="lblGifQual">10</strong></label>
-      <input type="range" id="rangeGifQual" min="1" max="30" value="10">
-      <button class="primary" id="btnExportGif" style="width:100%">🎞️ Exportar GIF</button>
-      <div class="progress-bar" id="gifProgress"><div></div></div>
-      <span id="gifStatus" style="font-size: 11px; color: #a1a1aa;"></span>
-    </section>
-
-    <div class="divider"></div>
-
-    <section>
-      <h2>🎨 20 Camadas (8 Conta-Gotas Cada)</h2>
-      <p class="hint">Cada camada tem <strong>8 conta-gotas</strong> e uma <strong>paleta/estilo próprios</strong>. O que não for capturado por nenhuma camada usa os controles globais acima.</p>
-      <div id="layersContainer" style="display: flex; flex-direction: column; gap: 8px;"></div>
-    </section>
-
-    <section>
-      <h2>🔍 Depuração das Camadas</h2>
-      <div class="row">
-        <button id="btnLayersToggleDebug" style="flex:1">Debug Visual</button>
-      </div>
-      <p class="hint"><strong>Debug Visual</strong>: desenha bordas coloridas mostrando qual camada capturou cada bloco.</p>
-    </section>
-  </aside>
+  <!-- 4 GUIAS DE ACESSO NA ORDEM DEFINIDA -->
+  <nav class="tabs-nav" aria-label="Guias das Ferramentas">
+    <button class="tab-btn active" data-tab="tab-game" onclick="openTab('tab-game', this)">
+      🎮 1. Crear HTML5 Gamer Online <span class="badge-dev">Em Construção</span>
+    </button>
+    <button class="tab-btn" data-tab="tab-bones" onclick="openTab('tab-bones', this)">
+      🦴 2. Pintando em Ossos
+    </button>
+    <button class="tab-btn" data-tab="tab-editor" onclick="openTab('tab-editor', this)">
+      🕹 3. Pixel Editor 2027
+    </button>
+    <button class="tab-btn" data-tab="tab-pixel" onclick="openTab('tab-pixel', this)">
+      👾 4. Pixel Art Super Pixelizador Pro 2027
+    </button>
+  </nav>
 
   <main>
-    <header>
-      <div class="row">
-        <input type="file" id="fileInput" accept="image/*,video/mp4,video/webm,video/ogg" multiple style="display:none">
-        <button class="primary" id="btnUpload">📂 Abrir Imagem / Vídeo</button>
-        <button id="btnTestImg">🖼 Imagem Teste</button>
-		<button id="btnLayersDemoChar" style="flex:1">Personagem Exemplo</button>
-        <button id="btnTestVid">🎬 Animação Teste</button>
-        <button id="btnRenderNow" style="flex:1">▶ Renderizar</button>
+    <!-- GUIA 1: CREAR HTML5 GAMER ONLINE (EM CONSTRUÇÃO) -->
+    <section id="tab-game" class="tab-panel active">
+      <div class="panel-top">
+        <div>
+          <h2 style="color:var(--accent-game);">🎮 Crear HTML5 Gamer Online <span class="badge-dev">Em Construção</span></h2>
+          <p>Motor visual de criação de jogos 2D direto no navegador com Mind Map, editor de fases, física real, mais de 38 templates jogáveis e exportação para PC, Mobile e APK Android.</p>
+        </div>
+        <a class="launch-btn btn-game" href="index4.html">▶ Abrir Crear HTML5 Gamer</a>
       </div>
-      <div class="row">
-        <span id="statusBadge" class="status-badge">Pronto</span>
-        <label>Zoom: <strong id="lblZoom">100%</strong></label>
-        <input type="range" id="rangeZoom" min="10" max="1000" value="100" style="width:120px">
+      <div class="features-grid">
+        <div class="feat-box">
+          <h3>☍ Mind Map &amp; Fluxo de Telas</h3>
+          <p>Conecte menus iniciais, telas de Game Over, múltiplos mundos e fases arrastando nós visuais, com suporte a logotipos, músicas por tela e observadores de eventos.</p>
+        </div>
+        <div class="feat-box">
+          <h3>❖ Scene Editor &amp; 38+ Templates</h3>
+          <p>Crie jogos de plataforma, corrida infinita, nave 360°, pinball, defesa de torre, quebra-correntes e modos locais para 2 jogadores com camadas de Parallax e clima dinâmico.</p>
+        </div>
+        <div class="feat-box">
+          <h3>⚙ Física, Armas &amp; Componentes</h3>
+          <p>Configure gravidade, atrito, molas, cordas cortáveis, zonas de vento, lasers, caixas explosivas, armas coletáveis com mira livre, saúde/vidas e pulo duplo.</p>
+        </div>
+        <div class="feat-box">
+          <h3>📦 Exportação PC, Mobile &amp; APK</h3>
+          <p>Exporte para PC com seletor de 3 resoluções e tela cheia, exporte pacote Mobile com controles Multi-Touch e compile APKs Android prontos com AdMob e ícone próprio.</p>
+        </div>
       </div>
-    </header>
+    </section>
 
-    <div id="framesBar" style="display:none; background:#14141a; padding:8px 16px; border-bottom:1px solid #2e2e3a; align-items:center; gap:10px;">
-      <button id="btnPrevFrame" title="Frame anterior (←)">◀</button>
-      <span style="font-size:12px; color:#a1a1aa;">Frame</span>
-      <strong id="lblFrameAtual" style="color:#00ffcc;">1 / 1</strong>
-      <button id="btnNextFrame" title="Próximo frame (→)">▶</button>
-      <button id="btnPlayFrames" class="primary" style="margin-left: 10px;">▶ Play</button>
-      <span style="flex:1"></span>
-      <button class="primary" id="btnExportAllFrames">📦 Exportar Todos os Frames (.ZIP)</button>
+    <!-- GUIA 2: PINTANDO EM OSSOS -->
+    <section id="tab-bones" class="tab-panel">
+      <div class="panel-top">
+        <div>
+          <h2 style="color:var(--accent-bones);">🦴 Pintando em Ossos</h2>
+          <p>Estúdio de animação 2D por esqueleto (Rigging &amp; Cinemática Inversa) com pintura vinculada diretamente nos ossos e deformação elástica de sprites.</p>
+        </div>
+        <a class="launch-btn btn-bones" href="index3.html">▶ Abrir Pintando em Ossos</a>
+      </div>
+      <div class="features-grid">
+        <div class="feat-box">
+          <h3>🦴 Esqueleto, IK &amp; Espelhamento</h3>
+          <p>Crie hierarquias de ossos, ligue pais e filhos, ative o Puxar IK para dobrar braços e pernas automaticamente e use o espelhamento simétrico em tempo real.</p>
+        </div>
+        <div class="feat-box">
+          <h3>🎨 Pintar Direto no Osso</h3>
+          <p>Desenhe com lápis, formas articuladas (alças verdes e azuis), balde com gradiente multi-pontos, varinha mágica, auto-contorno e textos com fontes importadas.</p>
+        </div>
+        <div class="feat-box">
+          <h3>🌀 Skinning Elástico &amp; Curva Bezier</h3>
+          <p>Ajuste o raio de influência verde para dobrar desenhos de forma orgânica, visualize quadros anteriores (Onion Skin) e controle a aceleração com curvas Bezier.</p>
+        </div>
+        <div class="feat-box">
+          <h3>🎞 Exportação GIF, Spritesheet &amp; JSON</h3>
+          <p>Use animações prontas (Idle, Walk, Run, Jump, Attack, Hurt, Death), importe pacotes .ZIP e exporte GIF animado transparente ou Spritesheet PNG + JSON.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- GUIA 3: PIXEL EDITOR 2027 -->
+    <section id="tab-editor" class="tab-panel">
+      <div class="panel-top">
+        <div>
+          <h2 style="color:var(--accent-editor);">🕹 Pixel Editor 2027</h2>
+          <p>Editor completo de Pixel Art e animação quadro a quadro com sistema de camadas, formas vetoriais articuladas, deformação livre e fatiador de spritesheets.</p>
+        </div>
+        <a class="launch-btn btn-editor" href="index2.html">▶ Abrir Pixel Editor 2027</a>
+      </div>
+      <div class="features-grid">
+        <div class="feat-box">
+          <h3>✏ Ferramentas de Precisão Pixel</h3>
+          <p>Lápis, borracha, linha, retângulo e círculo com alças verdes/azuis para envergar segmentos, balde com gradiente, spray dissolver, sombreamento e auto-contorno 1px.</p>
+        </div>
+        <div class="feat-box">
+          <h3>▤ Camadas, Biblioteca &amp; Timeline</h3>
+          <p>Organize múltiplas camadas com opacidade e visibilidade, guarde peças reutilizáveis na biblioteca e anime com Onion Skin e visualização em tempo real.</p>
+        </div>
+        <div class="feat-box">
+          <h3>🎨 Paletas PNG &amp; Ajuste HSL</h3>
+          <p>Importe paletas de cores a partir de imagens .PNG, aplique ajustes de Matiz, Saturação e Brilho em um frame ou em toda a linha do tempo de uma vez.</p>
+        </div>
+        <div class="feat-box">
+          <h3>🧩 Fatiar Sheet &amp; Exportar Pacotes</h3>
+          <p>Divida spritesheets existentes em quadros individuais ou exporte suas criações em PNG, Spritesheet organizado, GIF animado e pasta completa (.ZIP).</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- GUIA 4: PIXEL ART SUPER PIXELIZADOR PRO 2027 -->
+    <section id="tab-pixel" class="tab-panel">
+      <div class="panel-top">
+        <div>
+          <h2 style="color:var(--accent-pixel);">👾 Pixel Art Super Pixelizador Pro 2027</h2>
+          <p>Conversor avançado de imagens e vídeos para Pixel Art com 125 estilos visuais, 85 paletas retrô, Chroma Key, 20 camadas inteligentes e fundo Parallax de 7 camadas.</p>
+        </div>
+        <a class="launch-btn btn-pixel" href="index6.html">▶ Abrir Super Pixelizador Pro 2027</a>
+      </div>
+      <div class="features-grid">
+        <div class="feat-box">
+          <h3>🎛 125 Estilos &amp; 85 Paletas Retrô</h3>
+          <p>Transforme fotos e vídeos em Game Boy, NES, SNES, Mega Drive, CRT RGB, Bayer Dithering, ASCII, LEGO, Neon Glow, Matrix e dezenas de outros filtros.</p>
+        </div>
+        <div class="feat-box">
+          <h3>🎨 20 Camadas com 8 Conta-Gotas</h3>
+          <p>Isole cabelo, pele, roupas, armaduras e efeitos por cor e aplique paletas e estilos diferentes em cada parte do personagem ou vídeo simultaneamente.</p>
+        </div>
+        <div class="feat-box">
+          <h3>🏔 Parallax 7 Camadas &amp; Textos Animados</h3>
+          <p>Monte cenários com 7 camadas de profundidade em movimento contínuo, remova fundos com Chroma Key e adicione 3 caixas de texto com 20 animações.</p>
+        </div>
+        <div class="feat-box">
+          <h3>💾 Exportação PNG, GIF, WEBM &amp; ZIP</h3>
+          <p>Baixe quadros em alta resolução, grave vídeos .WEBM, gere GIFs transparentes animados ou exporte todos os frames processados em um pacote .ZIP.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ACESSO RÁPIDO ÀS 4 FERRAMENTAS -->
+    <h3 class="quick-title">Acesso Direto às 4 Ferramentas</h3>
+    <div class="cards-overview">
+      <div class="mini-card">
+        <div>
+          <h4 style="color:var(--accent-game);">1. Crear HTML5 Gamer Online</h4>
+          <p>Editor visual de jogos 2D (em construção) com cenas, física, templates e exportação.</p>
+        </div>
+        <a href="index4.html">Acessar Ferramenta →</a>
+      </div>
+      <div class="mini-card">
+        <div>
+          <h4 style="color:var(--accent-bones);">2. Pintando em Ossos</h4>
+          <p>Animação 2D com esqueleto, IK, pintura vinculada ao osso e exportação de sprites.</p>
+        </div>
+        <a href="index3.html">Acessar Ferramenta →</a>
+      </div>
+      <div class="mini-card">
+        <div>
+          <h4 style="color:var(--accent-editor);">3. Pixel Editor 2027</h4>
+          <p>Desenho pixel art, camadas, formas articuladas e animação quadro a quadro.</p>
+        </div>
+        <a href="index2.html">Acessar Ferramenta →</a>
+      </div>
+      <div class="mini-card">
+        <div>
+          <h4 style="color:var(--accent-pixel);">4. Super Pixelizador Pro 2027</h4>
+          <p>Conversor de vídeos e imagens para pixel art com 125 estilos, 20 camadas e parallax.</p>
+        </div>
+        <a href="index6.html">Acessar Ferramenta →</a>
+      </div>
     </div>
-
-    <!-- ÁREA DO CANVAS CORRIGIDA -->
-    <div class="canvas-area" id="canvasArea">
-      <div class="canvas-wrapper" id="canvasWrapper">
-        <canvas id="mainCanvas" width="480" height="320"></canvas>
-      </div>
-    </div>
-
-    <footer>
-      <button id="btnPlayPause">⏸ Pausar</button>
-      <button id="btnRestart">⏮ Início</button>
-      <input type="range" id="videoSeek" min="0" max="100" value="0" step="0.1" style="flex:1">
-      <span id="videoTime">0.0s / 0.0s</span>
-      <label><input type="checkbox" id="chkLoop" checked> Loop</label>
-      <label><input type="checkbox" id="chkMute" checked> Mudo</label>
-    </footer>
   </main>
 
-      <!-- INÍCIO DO PAINEL PARALLAX (7 CAMADAS) -->
-    <style>
-      #parallaxPanel {
-        background: #121217;
-        border-top: 1px solid #27272a;
-        color: #e4e4e7;
-        font-family: sans-serif;
-        font-size: 12px;
-      }
-      #parallaxHeader {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 8px 14px;
-        background: #18181f;
-        cursor: pointer;
-        user-select: none;
-        border-bottom: 1px solid #27272a;
-      }
-      #parallaxHeader:hover { background: #20202a; }
-      #parallaxHeader .badge {
-        background: #27272a;
-        color: #00ffcc;
-        padding: 2px 8px;
-        border-radius: 10px;
-        font-weight: bold;
-        font-size: 11px;
-      }
-      #parallaxGrid {
-        display: none;
-        grid-template-columns: repeat(7, minmax(145px, 1fr));
-        gap: 8px;
-        padding: 10px 14px;
-        overflow-x: auto;
-        background: #0e0e12;
-      }
-      #parallaxPanel.open #parallaxGrid {
-        display: grid;
-      }
-      .parallax-layer {
-        background: #18181b;
-        border: 1px solid #3f3f46;
-        border-radius: 6px;
-        padding: 8px;
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-      }
-      .parallax-layer.has-image { border-color: #00ffcc; }
-      .pl-title {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        font-weight: bold;
-        color: #00ffcc;
-      }
-      .pl-title .btn-clear {
-        background: #3f3f46;
-        color: #fff;
-        border: none;
-        border-radius: 4px;
-        cursor: pointer;
-        padding: 1px 6px;
-      }
-      .pl-title .btn-clear:hover { background: #ef4444; }
-      .pl-thumb {
-        height: 54px;
-        background: #09090b;
-        border: 1px dashed #52525b;
-        border-radius: 4px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        overflow: hidden;
-        color: #a1a1aa;
-      }
-      .pl-thumb:hover { border-color: #00ffcc; color: #00ffcc; }
-      .pl-thumb img { width: 100%; height: 100%; object-fit: cover; }
-      .parallax-layer label {
-        display: flex;
-        justify-content: space-between;
-        font-size: 11px;
-        color: #a1a1aa;
-      }
-      .parallax-layer input[type="range"] { width: 100%; margin: 0; }
-      .pl-row {
-        display: flex;
-        justify-content: space-between;
-        margin-top: 2px;
-      }
-      .parallax-layer select {
-        background: #09090b;
-        color: #fff;
-        border: 1px solid #3f3f46;
-        border-radius: 4px;
-        padding: 2px;
-        font-size: 11px;
-      }
-    </style>
+  <footer>
+    Estúdio Criativo HTML5 • Todos os editores funcionam 100% no navegador
+  </footer>
 
-    <section id="parallaxPanel" class="open">
-      <div id="parallaxHeader">
-        <span>🏔️ <strong>Fundo Parallax (7 Camadas)</strong> — Clique para expandir/recolher</span>
-        <span id="parallaxCount" class="badge">0 / 7</span>
-      </div>
-      <div id="parallaxGrid"></div>
-    </section>
-    <!-- Certifique-se de que o parallax.js esteja importado antes do seu script principal -->
-    <script src="parallax.js"></script>
-    <!-- FIM DO PAINEL PARALLAX -->
-  
-  <video id="hiddenVideo" playsinline muted loop crossOrigin="anonymous" style="display:none"></video>
-
-  
-
-  <script src="jszip.min.js"></script>
-  <script src="gif.js"></script>
-  <script src="paletas.js"></script>
-  <script src="estilos.js"></script>
-  <script src="motor.js"></script>
   <script>
-    window.GIF_WORKER_SCRIPT = "gif.worker.js";
+    function openTab(panelId, btn) {
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      const panel = document.getElementById(panelId);
+      if (panel) panel.classList.add("active");
+      if (btn) btn.classList.add("active");
+    }
   </script>
-  </script>
-  <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "f7a7ba5e2c5a4ea19fe250df5ccd1d85"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Animationbox Studio - HTML5 Clone</title>
+  <title>Pintando em Ossos — Estúdio 2D</title>
   <script src="./jszip.min.js"></script>
   <script src="./gif.js"></script>
   <style>
@@ -111,12 +111,13 @@
   <div class="topbar">
     <div class="menu-left">
       <div class="logo-box"></div>
-      <div class="menu-item">File
+      <a href="index.html" title="Voltar ao Início" style="background:#00e5ff;color:#0b0d13;padding:3px 10px;border-radius:4px;text-decoration:none;font-weight:bold;font-size:12px;margin-right:8px;display:inline-flex;align-items:center;">⬅ Início</a>
+<div class="menu-item">File
         <div class="dropdown">
           <div onclick="loadPreset('human')">Novo: Humano (Preset)</div>
           <div onclick="loadPreset('dog')">Novo: Quadrúpede / Cão</div>
-          <div onclick="document.getElementById('abJsonLoader').click()">Importar Animação AB (.json)</div>
-          <div onclick="exportAnimationboxJSON()">Exportar Animação AB (.json)</div>
+          <div onclick="document.getElementById('abJsonLoader').click()">Importar Animação (.json)</div>
+          <div onclick="exportAnimationboxJSON()">Exportar Animação (.json)</div>
           <div onclick="exportProjectJSON()">Salvar Projeto Completo (.json)</div>
           <div onclick="document.getElementById('jsonLoader').click()">Abrir Projeto Completo (.json)</div>
          <div onclick="openSpritesheetPreview()">Pré-visualizar &amp; Exportar Spritesheet</div>
@@ -147,7 +148,7 @@
         <button class="btn-small" id="redoBtn" onclick="redoAction()" title="Refazer (Ctrl+Y)" disabled>↪ Refazer</button>
       </div>
     </div>
-    <div id="projectTitle" style="color: #888; font-weight: 600;">Untitled - Animationbox Web</div>
+    <div id="projectTitle" style="color: #888; font-weight: 600;">Sem Título — Pintando em Ossos</div>
     <div style="width: 80px;"></div>
   </div>
 
@@ -381,9 +382,9 @@
       </div>
 
       <div class="prop-group">
-        <div class="prop-title">Esqueletos &amp; Pacotes AB</div>
+        <div class="prop-title">Esqueletos &amp; Pacotes</div>
         <select id="presetSkeletonSelect" class="tl-select" style="width:100%; margin-bottom:6px;" onchange="loadPreset(this.value)">
-          <option value="human">🧍 Humano (Esqueleto Oficial AB)</option>
+          <option value="human">🧍 Humano (Esqueleto Padrão)</option>
           <option value="dog">🐕 Animal: Cão / Quadrúpede (Set 7)</option>
           <option value="cat">🐆 Animal: Felino / Ágil (Set 8)</option>
           <option value="bird">🦅 Animal: Pássaro / Voador (Set 5)</option>
@@ -458,7 +459,7 @@
   <div id="helpModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.78); z-index:999; align-items:center; justify-content:center;">
     <div style="background:#222; border:1px solid #444; width:560px; max-width:94%; max-height:88vh; overflow-y:auto; border-radius:6px; padding:18px; box-shadow:0 10px 30px rgba(0,0,0,0.75);">
       <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #333; padding-bottom:8px; margin-bottom:12px;">
-        <strong style="color:#f39c12; font-size:15px;">Guia Completo &amp; Atalhos — Animationbox Studio</strong>
+        <strong style="color:#f39c12; font-size:15px;">Guia Completo & Atalhos — Pintando em Ossos</strong>
         <button onclick="toggleHelpModal(false)" style="background:#333; border:none; color:#fff; padding:4px 10px; cursor:pointer; border-radius:3px;">✕</button>
       </div>
 
@@ -483,9 +484,9 @@
         </div>
 
         <div>
-          <strong style="color:#f39c12;">3. Pacotes &amp; Exportação (Buildbox / Jogos):</strong>
+          <strong style="color:#f39c12;">3. Pacotes & Exportação (Crear HTML5 Gamer / Jogos):</strong>
           <ul style="margin-left:16px; margin-top:3px;">
-            <li><b>📦 Carregar Pacote (.zip):</b> Importa esqueletos e todas as animações oficiais (<code>humano.zip</code>, <code>animais.zip</code>) ou arquivos individuais em <b>File -&gt; Importar Animação AB (.json)</b>.</li>
+            <li><b>📦 Carregar Pacote (.zip):</b> Importa esqueletos e todas as animações oficiais (<code>humano.zip</code>, <code>animais.zip</code>) ou arquivos individuais em <b>File -&gt; Importar Animação (.json)</b>.</li>
             <li><b>Exportar:</b> Use <b>🎞 GIF</b> para GIF transparente animado, ou <b>⊞ Spritesheet</b> para visualizar a grade e baixar o <b>PNG + JSON</b> de coordenadas.</li>
           </ul>
         </div>

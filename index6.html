@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>pixel art Super pixelizador Pro 2027</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    html, body { height: 100%; overflow: hidden; }
+    body { background: #0d0d11; color: #e4e4e7; display: flex; }
+
+    /* --- PAINEL ESQUERDO --- */
+    aside { width: 430px; min-width: 430px; background: #1a1a22; border-right: 1px solid #2e2e3a; padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; z-index: 10; }
+    h1 { font-size: 15px; color: #00ffcc; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #2e2e3a; padding-bottom: 8px; }
+    section { background: #22222c; padding: 10px; border-radius: 6px; border: 1px solid #2f2f3d; display: flex; flex-direction: column; gap: 8px; }
+    h2 { font-size: 12px; color: #a1a1aa; text-transform: uppercase; display: flex; justify-content: space-between; align-items: center; }
+    label { font-size: 12px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    select, input[type="text"], input[type="number"] { background: #14141a; color: #fff; border: 1px solid #3f3f4e; padding: 5px 8px; border-radius: 4px; font-size: 12px; width: 100%; }
+    input[type="range"] { width: 100%; accent-color: #00ffcc; cursor: pointer; }
+    input[type="color"] { border: none; width: 32px; height: 24px; background: transparent; cursor: pointer; }
+    .row { display: flex; gap: 6px; align-items: center; }
+    button { background: #2d2d3a; color: #fff; border: 1px solid #454558; padding: 6px 10px; border-radius: 4px; font-size: 12px; cursor: pointer; font-weight: 600; transition: 0.15s; }
+    button:hover { background: #3d3d4e; }
+    button.primary { background: #00d4aa; color: #091512; border-color: #00ffcc; }
+    button.primary:hover { background: #00ffcc; }
+    button.danger { background: #e11d48; border-color: #fb7185; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.eyedropper-active { background: #ff0066 !important; color: #fff !important; border-color: #ff66a3 !important; animation: pulse 1s infinite; }
+    @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.7; } 100% { opacity: 1; } }
+
+    /* --- ÁREA DIREITA --- */
+    main { flex: 1; display: flex; flex-direction: column; background: #0d0d11; min-width: 0; }
+    header { background: #181820; padding: 10px 16px; border-bottom: 1px solid #2e2e3a; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; z-index: 10; }
+    
+    /* O SEGREDO DO ZOOM ESTÁ AQUI */
+    .canvas-area { 
+      flex: 1; 
+      overflow: auto; 
+      position: relative; 
+      background-image: linear-gradient(45deg, #16161d 25%, transparent 25%), linear-gradient(-45deg, #16161d 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #16161d 75%), linear-gradient(-45deg, transparent 75%, #16161d 75%); 
+      background-size: 20px 20px; 
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0; 
+      cursor: grab;
+    }
+    .canvas-area:active { cursor: grabbing; }
+
+    .canvas-wrapper {
+      /* Usa flex para centralizar o canvas quando ele for menor que a tela */
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      /* Força o container a ser maior que a tela para gerar barras de rolagem */
+      min-width: 100%;
+      min-height: 100%;
+      width: max-content;
+      height: max-content;
+      padding: 40px;
+    }
+
+    canvas { 
+      box-shadow: 0 10px 30px rgba(0,0,0,0.7); 
+      image-rendering: pixelated; 
+      max-width: none; 
+      transform-origin: center; /* O Zoom cresce a partir do centro */
+      pointer-events: none; /* O clique do mouse passa direto para o wrapper, facilitando o Pan */
+    }
+    canvas.picking { pointer-events: auto; cursor: crosshair !important; outline: 2px solid #ff0066; }
+
+    footer { background: #181820; padding: 8px 16px; border-top: 1px solid #2e2e3a; display: flex; align-items: center; gap: 10px; font-size: 12px; z-index: 10; }
+    .palette-preview { display: flex; height: 14px; border-radius: 3px; overflow: hidden; border: 1px solid #3f3f4e; }
+    .palette-preview div { flex: 1; }
+    .status-badge { font-size: 11px; color: #00ffcc; background: #0f2924; padding: 3px 8px; border-radius: 4px; border: 1px solid #00ffcc44; }
+    .progress-bar { width: 100%; height: 6px; background: #2e2e3a; border-radius: 3px; overflow: hidden; display: none; }
+    .progress-bar.active { display: block; }
+    .progress-bar div { height: 100%; background: #00ffcc; width: 0%; transition: width 0.2s; }
+
+    .layer-card { background: #17171f; border: 1px solid #30303f; border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 7px; transition: border-left-color 0.2s; }
+    .layer-header { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; color: #f4f4f5; }
+    .swatches-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: 100%; }
+    .swatch-slot { padding: 3px; background: #22222c; border: 1px solid #383848; border-radius: 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .swatch-slot.disabled-slot { opacity: 0.45; }
+    .swatch-top { display: flex; align-items: center; gap: 3px; width: 100%; justify-content: space-between; }
+    .swatch-slot .btn-drop { font-size: 10px; padding: 2px 3px; }
+    .swatch-slot .btn-clear-slot { font-size: 9px; padding: 1px 3px; background: #2a181e; border-color: #5c2838; color: #fda4af; }
+    .swatch-slot input[type="color"] { width: 22px; height: 20px; }
+    
+    .divider { height: 2px; background: linear-gradient(90deg, transparent, #00ffcc66, transparent); border-radius: 2px; margin: 4px 0; }
+    .hint { font-size: 10px; color: #71717a; line-height: 1.4; }
+    #framesBar button { min-width: 40px; }
+  </style>
+  <!-- Outras tags existentes -->
+  <link rel="icon" type="image/png" href="favicon.png">
+</head>
+<body>
+  <iframe id="framePixelEditor" src="index2.html" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; border:none; z-index:9998; background:#09090b;"></iframe>
+  <iframe id="frameAnimationBox" src="index3.html" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; border:none; z-index:9998; background:#09090b;"></iframe>
+  <iframe id="frameBuildboxClone" src="index4.html" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; border:none; z-index:9998; background:#09090b;"></iframe>
+  
+  <button id="btnVoltarPixelizador" onclick="document.getElementById('framePixelEditor').style.display='none'; document.getElementById('frameAnimationBox').style.display='none'; document.getElementById('frameBuildboxClone').style.display='none'; this.style.display='none';" style="display:none; position:fixed; bottom:510px; right:8px; z-index:9999; background:#FFFF00; color:#09090b; border:4px solid #09090b; border-radius:4px; padding:4px 8px; font-weight:bold; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,0.7);">⬅</button>
+
+
+<aside>
+  <div style="display:flex; gap:6px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-bottom:8px;">
+    <h1 style="margin:0; font-size:15px;">🕹 pixel art Super pixelizador Pro 2027</h1>
+    <a href="index.html" style="background:#2ecc71; color:#09090b; border-radius:5px; padding:4px 10px; font-size:12px; font-weight:bold; text-decoration:none;">⬅ Voltar ao Início</a>
+  </div>
+
+	<div class="control-group" id="textControlsPanel">
+  <h3>📝 Camadas de Texto (3 Caixas)</h3>
+  
+   <div class="row" style="margin-bottom: 8px;">
+    <input type="file" id="projectFileInput" accept=".json" style="display:none">
+    <button id="btnSaveProject" class="primary" style="flex: 1;">💾 Salvar Projeto (.JSON)</button>
+    <button id="btnLoadProject" style="flex: 1;">📂 Carregar Projeto</button>
+  </div>
+  
+  <div class="row" style="margin-bottom: 8px;">
+    <input type="file" id="fontFileInput" accept=".ttf,.otf,.woff,.woff2" style="display:none">
+    <button id="btnImportFont" class="btn secondary" style="width: 100%;">🔤 Importar Fonte (.TTF / .OTF / .WOFF)</button>
+  </div>
+  <div id="loadedFontsList" style="font-size: 11px; color: #00ffcc; margin-bottom: 8px;">Fontes: Padrão (Arial / Monospace)</div>
+
+  <!-- Os 3 blocos de texto serão gerados via JS aqui -->
+  <div id="textBoxesContainer" style="display: flex; flex-direction: column; gap: 10px;"></div>
+</div>
+	
+    <section>
+      <h2>🎛 Controles Globais</h2>
+      <label>Tamanho do Bloco: <strong id="lblBloco">2 px</strong></label>
+      <input type="range" id="rangeBloco" min="1" max="40" value="2">
+      <label>Paleta Base (fundo / restante): <span id="paletaCount" style="font-size:10px;color:#71717a;">0</span></label>
+      <select id="selectPaleta"></select>
+      <div id="palettePreview" class="palette-preview"></div>
+	        <div id="palettePreview" class="palette-preview"></div>
+      <div class="row">
+        <input type="file" id="paletteImgInput" accept="image/png,image/jpeg,image/webp" style="display:none">
+        <button id="btnImportPaletteImg" style="width: 100%;">🎨 Importar Paleta (.PNG 256x1 / 256x6)</button>
+      </div>
+      <div class="row">
+        <input type="color" id="customColor" value="#ff0055">
+        <button id="btnAddCustom">+ Cor</button>
+        <button id="btnUseCustom">Usar Custom</button>
+        <button id="btnClearCustom">Limpar</button>
+      </div>
+      <label>Estilo Base: <span id="estiloCount" style="font-size:10px;color:#71717a;">0</span></label>
+      <select id="selectEstilo"></select>
+      <div class="row">
+        <label><input type="checkbox" id="chkGrade"> Grade</label>
+        <label><input type="checkbox" id="chkContorno"> Contorno Preto</label>
+      </div>
+      <label>Força do Contorno: <strong id="lblContornoForca">50</strong></label>
+      <input type="range" id="rangeContornoForca" min="0" max="255" value="50">
+      <label>Brilho: <strong id="lblBrilho">0</strong></label>
+      <input type="range" id="rangeBrilho" min="-100" max="100" value="0">
+      <label>Contraste: <strong id="lblContraste">0</strong></label>
+      <input type="range" id="rangeContraste" min="-100" max="100" value="0">
+      <div class="row">
+        <label><input type="checkbox" id="chkChroma"> Chroma</label>
+        <input type="color" id="chromaColor" value="#00ff00">
+        <button id="btnCornerColor">✨ Cantos</button>
+      </div>
+      <label>Tolerância Chroma: <strong id="lblTol">35</strong></label>
+      <input type="range" id="rangeTol" min="5" max="150" value="35">
+      <div class="divider"></div>
+      <p class="hint">Esses controles se aplicam ao <strong>fundo/restante</strong> em qualquer modo. No modo <strong>20 Camadas</strong>, cada camada sobrescreve com sua própria paleta/estilo.</p>
+    </section>
+
+    <section>
+      <h2>💾 Exportar Imagem / Vídeo</h2>
+      <div class="row">
+        <input type="text" id="fileName" value="pixel_art" placeholder="Nome">
+        <select id="exportFormat" style="width: 110px;">
+          <option value="png">PNG</option>
+          <option value="jpeg">JPG</option>
+        </select>
+      </div>
+      <button class="primary" id="btnDownloadImg">💾 Baixar Imagem / Frame</button>
+      <button id="btnRecordVideo">⏺ Gravar Vídeo (.WEBM)</button>
+    </section>
+
+    <section>
+      <h2>📦 Sequência .ZIP</h2>
+      <label>FPS: <strong id="lblFps">12</strong></label>
+      <input type="range" id="rangeFps" min="1" max="30" value="12">
+      <label>Duração (s): <strong id="lblDur">3</strong></label>
+      <input type="range" id="rangeDur" min="1" max="600" value="3">
+      <button class="primary" id="btnExportZip" style="width:100%">📦 Exportar .ZIP (PNG)</button>
+      <div class="progress-bar" id="zipProgress"><div></div></div>
+      <span id="zipStatus" style="font-size: 11px; color: #a1a1aa;"></span>
+      <p class="hint">Se houver múltiplas imagens carregadas, o botão <strong>Exportar Todos os Frames</strong> na barra de frames gera um ZIP com todas.</p>
+    </section>
+
+    <section>
+      <h2>🎞️ GIF Animado</h2>
+      <label>FPS: <strong id="lblGifFps">10</strong></label>
+      <input type="range" id="rangeGifFps" min="2" max="30" value="10">
+      <label>Duração (s): <strong id="lblGifDur">3</strong></label>
+      <input type="range" id="rangeGifDur" min="1" max="30" value="3">
+      <label>Qualidade: <strong id="lblGifQual">10</strong></label>
+      <input type="range" id="rangeGifQual" min="1" max="30" value="10">
+      <button class="primary" id="btnExportGif" style="width:100%">🎞️ Exportar GIF</button>
+      <div class="progress-bar" id="gifProgress"><div></div></div>
+      <span id="gifStatus" style="font-size: 11px; color: #a1a1aa;"></span>
+    </section>
+
+    <div class="divider"></div>
+
+    <section>
+      <h2>🎨 20 Camadas (8 Conta-Gotas Cada)</h2>
+      <p class="hint">Cada camada tem <strong>8 conta-gotas</strong> e uma <strong>paleta/estilo próprios</strong>. O que não for capturado por nenhuma camada usa os controles globais acima.</p>
+      <div id="layersContainer" style="display: flex; flex-direction: column; gap: 8px;"></div>
+    </section>
+
+    <section>
+      <h2>🔍 Depuração das Camadas</h2>
+      <div class="row">
+        <button id="btnLayersToggleDebug" style="flex:1">Debug Visual</button>
+      </div>
+      <p class="hint"><strong>Debug Visual</strong>: desenha bordas coloridas mostrando qual camada capturou cada bloco.</p>
+    </section>
+  </aside>
+
+  <main>
+    <header>
+      <div class="row">
+        <input type="file" id="fileInput" accept="image/*,video/mp4,video/webm,video/ogg" multiple style="display:none">
+        <button class="primary" id="btnUpload">📂 Abrir Imagem / Vídeo</button>
+        <button id="btnTestImg">🖼 Imagem Teste</button>
+		<button id="btnLayersDemoChar" style="flex:1">Personagem Exemplo</button>
+        <button id="btnTestVid">🎬 Animação Teste</button>
+        <button id="btnRenderNow" style="flex:1">▶ Renderizar</button>
+      </div>
+      <div class="row">
+        <span id="statusBadge" class="status-badge">Pronto</span>
+        <label>Zoom: <strong id="lblZoom">100%</strong></label>
+        <input type="range" id="rangeZoom" min="10" max="1000" value="100" style="width:120px">
+      </div>
+    </header>
+
+    <div id="framesBar" style="display:none; background:#14141a; padding:8px 16px; border-bottom:1px solid #2e2e3a; align-items:center; gap:10px;">
+      <button id="btnPrevFrame" title="Frame anterior (←)">◀</button>
+      <span style="font-size:12px; color:#a1a1aa;">Frame</span>
+      <strong id="lblFrameAtual" style="color:#00ffcc;">1 / 1</strong>
+      <button id="btnNextFrame" title="Próximo frame (→)">▶</button>
+      <button id="btnPlayFrames" class="primary" style="margin-left: 10px;">▶ Play</button>
+      <span style="flex:1"></span>
+      <button class="primary" id="btnExportAllFrames">📦 Exportar Todos os Frames (.ZIP)</button>
+    </div>
+
+    <!-- ÁREA DO CANVAS CORRIGIDA -->
+    <div class="canvas-area" id="canvasArea">
+      <div class="canvas-wrapper" id="canvasWrapper">
+        <canvas id="mainCanvas" width="480" height="320"></canvas>
+      </div>
+    </div>
+
+    <footer>
+      <button id="btnPlayPause">⏸ Pausar</button>
+      <button id="btnRestart">⏮ Início</button>
+      <input type="range" id="videoSeek" min="0" max="100" value="0" step="0.1" style="flex:1">
+      <span id="videoTime">0.0s / 0.0s</span>
+      <label><input type="checkbox" id="chkLoop" checked> Loop</label>
+      <label><input type="checkbox" id="chkMute" checked> Mudo</label>
+    </footer>
+  </main>
+
+      <!-- INÍCIO DO PAINEL PARALLAX (7 CAMADAS) -->
+    <style>
+      #parallaxPanel {
+        background: #121217;
+        border-top: 1px solid #27272a;
+        color: #e4e4e7;
+        font-family: sans-serif;
+        font-size: 12px;
+      }
+      #parallaxHeader {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 8px 14px;
+        background: #18181f;
+        cursor: pointer;
+        user-select: none;
+        border-bottom: 1px solid #27272a;
+      }
+      #parallaxHeader:hover { background: #20202a; }
+      #parallaxHeader .badge {
+        background: #27272a;
+        color: #00ffcc;
+        padding: 2px 8px;
+        border-radius: 10px;
+        font-weight: bold;
+        font-size: 11px;
+      }
+      #parallaxGrid {
+        display: none;
+        grid-template-columns: repeat(7, minmax(145px, 1fr));
+        gap: 8px;
+        padding: 10px 14px;
+        overflow-x: auto;
+        background: #0e0e12;
+      }
+      #parallaxPanel.open #parallaxGrid {
+        display: grid;
+      }
+      .parallax-layer {
+        background: #18181b;
+        border: 1px solid #3f3f46;
+        border-radius: 6px;
+        padding: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .parallax-layer.has-image { border-color: #00ffcc; }
+      .pl-title {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-weight: bold;
+        color: #00ffcc;
+      }
+      .pl-title .btn-clear {
+        background: #3f3f46;
+        color: #fff;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        padding: 1px 6px;
+      }
+      .pl-title .btn-clear:hover { background: #ef4444; }
+      .pl-thumb {
+        height: 54px;
+        background: #09090b;
+        border: 1px dashed #52525b;
+        border-radius: 4px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        overflow: hidden;
+        color: #a1a1aa;
+      }
+      .pl-thumb:hover { border-color: #00ffcc; color: #00ffcc; }
+      .pl-thumb img { width: 100%; height: 100%; object-fit: cover; }
+      .parallax-layer label {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        color: #a1a1aa;
+      }
+      .parallax-layer input[type="range"] { width: 100%; margin: 0; }
+      .pl-row {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 2px;
+      }
+      .parallax-layer select {
+        background: #09090b;
+        color: #fff;
+        border: 1px solid #3f3f46;
+        border-radius: 4px;
+        padding: 2px;
+        font-size: 11px;
+      }
+    </style>
+
+    <section id="parallaxPanel" class="open">
+      <div id="parallaxHeader">
+        <span>🏔️ <strong>Fundo Parallax (7 Camadas)</strong> — Clique para expandir/recolher</span>
+        <span id="parallaxCount" class="badge">0 / 7</span>
+      </div>
+      <div id="parallaxGrid"></div>
+    </section>
+    <!-- Certifique-se de que o parallax.js esteja importado antes do seu script principal -->
+    <script src="parallax.js"></script>
+    <!-- FIM DO PAINEL PARALLAX -->
+  
+  <video id="hiddenVideo" playsinline muted loop crossOrigin="anonymous" style="display:none"></video>
+
+  
+
+  <script src="jszip.min.js"></script>
+  <script src="gif.js"></script>
+  <script src="paletas.js"></script>
+  <script src="estilos.js"></script>
+  <script src="motor.js"></script>
+  <script>
+    window.GIF_WORKER_SCRIPT = "gif.worker.js";
+  </script>
+  </script>
+  <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "f7a7ba5e2c5a4ea19fe250df5ccd1d85"}'></script><!-- End Cloudflare Web Analytics -->
+</body>
+</html>
