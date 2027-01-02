@@ -299,7 +299,7 @@
                 <button class="action-btn" onclick="copyBat(this)">📋 Copiar Código</button>
                 <button class="action-btn download" onclick="downloadBat()">⬇ Baixar gerar_apk.bat</button>
             </div>
-            <pre id="bat-source">@echo off
+            <textarea id="bat-script" readonly spellcheck="false" style="width:100%;height:380px;background:#0d131a;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:12px;font-family:Consolas,monospace;font-size:12px;resize:vertical;">@echo off
 if "%~1" neq "KEEP_OPEN" (
     cmd /k "%~f0" KEEP_OPEN
     exit /b
@@ -307,15 +307,15 @@ if "%~1" neq "KEEP_OPEN" (
 cd /d "%~dp0"
 cls
 echo =======================================================
-echo    GERADOR UNIFICADO DE APK (NORMAL + MULTIPLAYER)
+echo    GERADOR UNIFICADO DE APK (TODOS OS TEMPLATES)
 echo =======================================================
 
 setlocal EnableDelayedExpansion
 
 set "LOG_FILE=%~dp0relatorio_compilacao.txt"
-echo ======================================================= &gt; "%LOG_FILE%"
-echo RELATORIO DE COMPILACAO UNIFICADA - %DATE% %TIME% &gt;&gt; "%LOG_FILE%"
-echo ======================================================= &gt;&gt; "%LOG_FILE%"
+echo ======================================================= > "%LOG_FILE%"
+echo RELATORIO DE COMPILACAO UNIFICADA - %DATE% %TIME% >> "%LOG_FILE%"
+echo ======================================================= >> "%LOG_FILE%"
 
 set "JAVA_HOME=C:\NVPACK\jdk1.8.0_77"
 set "ANDROID_HOME=C:\NVPACK\AndroidSDK"
@@ -340,47 +340,53 @@ set "KEY_PASS=123456"
 
 echo [1/5] Validando ferramentas e extraindo index.zip...
 echo -------------------------------------------------------
-call node -v &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
+call node -v >> "%LOG_FILE%" 2>&1
 if %errorlevel% neq 0 goto falha
-call gradle -v &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
+call gradle -v >> "%LOG_FILE%" 2>&1
 if %errorlevel% neq 0 goto falha
 if not exist "index.zip" (
-    echo ERRO: index.zip nao encontrado nesta pasta! &gt;&gt; "%LOG_FILE%"
+    echo ERRO: index.zip nao encontrado nesta pasta! >> "%LOG_FILE%"
     goto falha
 )
 
 if not exist "%KEYSTORE_FILE%" (
     echo Criando keystore oficial...
-    call keytool -genkey -v -keystore "%KEYSTORE_FILE%" -alias %KEY_ALIAS% -keyalg RSA -keysize 2048 -validity 10000 -storepass %KEY_PASS% -keypass %KEY_PASS% -dname "CN=Rubens, OU=GameDev, O=Studio, L=SaoPaulo, ST=SP, C=BR" &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
+    call keytool -genkey -v -keystore "%KEYSTORE_FILE%" -alias %KEY_ALIAS% -keyalg RSA -keysize 2048 -validity 10000 -storepass %KEY_PASS% -keypass %KEY_PASS% -dname "CN=Rubens, OU=GameDev, O=Studio, L=SaoPaulo, ST=SP, C=BR" >> "%LOG_FILE%" 2>&1
 )
 
 if exist "_meta_tmp" rmdir /s /q "_meta_tmp"
 mkdir "_meta_tmp"
-call tar -xf "index.zip" -C "_meta_tmp" &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
+call tar -xf "index.zip" -C "_meta_tmp" >> "%LOG_FILE%" 2>&1
+if not exist "_meta_tmp\icon.png" (
+    if exist "%~dp0icon.png" copy /y "%~dp0icon.png" "_meta_tmp\icon.png" >nul
+)
 
 (
 echo const fs = require('fs'^);
 echo let n = 'GameApp', o = 'landscape', b = 'com.rubens.appdozip', a = 'ca-app-pub-3940256099942544~3347511713', mode = 'NORMAL';
 echo if (fs.existsSync('_meta_tmp/manifest.json'^)^) {
 echo   const m = JSON.parse(fs.readFileSync('_meta_tmp/manifest.json', 'utf8'^)^);
-echo   if (m.name^) n = m.name;
-echo   if (m.orientation^) o = m.orientation;
-echo   if (m.bundle_id^) b = m.bundle_id;
-echo   if (m.admob_app_id^) a = m.admob_app_id;
+echo   if (m.name ^&^& m.name.trim(^)^) n = m.name;
+echo   if (m.orientation ^&^& m.orientation.trim(^)^) o = m.orientation;
+echo   if (m.bundle_id ^&^& m.bundle_id.trim(^)^) b = m.bundle_id;
+echo   if (m.admob_app_id ^&^& m.admob_app_id.trim(^)^) a = m.admob_app_id;
 echo }
 echo if (fs.existsSync('_meta_tmp/index.html'^)^) {
 echo   const h = fs.readFileSync('_meta_tmp/index.html', 'utf8'^);
-echo   if (h.indexOf('"isMultiplayer":true'^) !== -1 ^|^| h.indexOf('mp_arena'^) !== -1 ^|^| h.indexOf('mp_coop'^) !== -1 ^|^| h.indexOf('mp_race'^) !== -1^) mode = 'MULTIPLAYER';
+echo   if (h.indexOf('"isMultiplayer":true'^) ^>= 0 ^|^| h.indexOf('mp_arena'^) ^>= 0 ^|^| h.indexOf('mp_coop'^) ^>= 0 ^|^| h.indexOf('mp_race'^) ^>= 0^) mode = 'MULTIPLAYER';
 echo }
 echo n = n.replace(/[^a-zA-Z0-9 _-]/g, ''^).trim(^) ^|^| 'GameApp';
-echo let parts = String(b^).toLowerCase(^).split('.'^).map(s =^&gt; s.replace(/[^a-z0-9]/g, ''^)^).filter(Boolean^);
-echo if (parts.length ^&lt; 2^) parts = ['com', 'rubens', parts[0] ^|^| 'gameapp'];
-echo if (/^[0-9]/.test(parts[parts.length - 1]^)^) parts[parts.length - 1] = 'app' + parts[parts.length - 1];
+echo let slug = n.toLowerCase(^).replace(/[^a-z0-9]/g, ''^) ^|^| 'gameapp';
+echo if (/^[0-9]/.test(slug^)^) slug = 'app' + slug;
+echo let parts = String(b^).toLowerCase(^).split('.'^).map(s =^> s.replace(/[^a-z0-9]/g, ''^)^).filter(Boolean^);
+echo if (parts.length ^< 2^) parts = ['com', 'rubens', slug];
+echo if (parts.length === 2^) parts.push(slug^);
+echo parts = parts.map(p =^> /^[0-9]/.test(p^) ? 'app' + p : p^);
 echo b = parts.join('.'^);
 echo fs.writeFileSync('_meta_tmp/meta.env', 'NAME=' + n + '\r\nORIENT=' + o + '\r\nBID=' + b + '\r\nADMOB=' + a + '\r\nMODE=' + mode^);
-) &gt; "_meta_tmp\read_meta.js"
+) > "_meta_tmp\read_meta.js"
 
-call node "_meta_tmp\read_meta.js" &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
+call node "_meta_tmp\read_meta.js" >> "%LOG_FILE%" 2>&1
 
 for /f "tokens=1,2 delims==" %%A in (_meta_tmp\meta.env) do (
     if "%%A"=="NAME" set "APP_NAME=%%B"
@@ -389,10 +395,10 @@ for /f "tokens=1,2 delims==" %%A in (_meta_tmp\meta.env) do (
     if "%%A"=="ADMOB" set "ADMOB_APP_ID=%%B"
     if "%%A"=="MODE" set "GAME_MODE=%%B"
 )
-del /q "_meta_tmp\read_meta.js" "_meta_tmp\meta.env" &gt;nul 2&gt;&amp;1
+del /q "_meta_tmp\read_meta.js" "_meta_tmp\meta.env" >nul 2>&1
 
-echo Projeto: %APP_NAME% ^| Modo: %GAME_MODE% ^| ID: %APP_ID% ^| VerCode: %VER_CODE%
-echo Projeto: %APP_NAME% ^| Modo: %GAME_MODE% ^| ID: %APP_ID% ^| VerCode: %VER_CODE% &gt;&gt; "%LOG_FILE%"
+echo Projeto: %APP_NAME% ^| Modo: %GAME_MODE% ^| Orientacao: %APP_ORIENTATION% ^| ID: %APP_ID%
+echo Projeto: %APP_NAME% ^| Modo: %GAME_MODE% ^| Orientacao: %APP_ORIENTATION% ^| ID: %APP_ID% ^| VerCode: %VER_CODE% >> "%LOG_FILE%"
 
 echo.
 echo [2/5] Preparando base Cordova limpa...
@@ -401,15 +407,15 @@ if exist "projeto_temp" rmdir /s /q "projeto_temp"
 
 if not exist "%CACHE_DIR%\platforms\android\CordovaLib" (
     if exist "%CACHE_DIR%" rmdir /s /q "%CACHE_DIR%"
-    call cordova create "%CACHE_DIR%" com.rubens.baseapp "BaseApp" --no-telemetry &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
+    call cordova create "%CACHE_DIR%" com.rubens.baseapp "BaseApp" --no-telemetry >> "%LOG_FILE%" 2>&1
     cd /d "%~dp0%CACHE_DIR%"
-    call cordova platform add android@10.1.2 --no-telemetry &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
-    call cordova plugin add admob-plus-cordova@1.28.0 --variable APP_ID_ANDROID=%ADMOB_APP_ID% --no-telemetry &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
-    echo sdk.dir=C\:\\NVPACK\\AndroidSDK&gt; local.properties
+    call cordova platform add android@10.1.2 --no-telemetry >> "%LOG_FILE%" 2>&1
+    call cordova plugin add admob-plus-cordova@1.28.0 --variable APP_ID_ANDROID=%ADMOB_APP_ID% --no-telemetry >> "%LOG_FILE%" 2>&1
+    echo sdk.dir=C\:\\NVPACK\\AndroidSDK> local.properties
     cd /d "%~dp0"
 )
 
-xcopy /e /i /h /y "%CACHE_DIR%" "projeto_temp" &gt;nul
+xcopy /e /i /h /y "%CACHE_DIR%" "projeto_temp" >nul
 cd /d "%~dp0projeto_temp"
 
 echo.
@@ -417,12 +423,12 @@ echo [3/5] Injetando jogo (%GAME_MODE%), icone e AndroidManifest...
 echo -------------------------------------------------------
 if exist "www" rmdir /s /q "www"
 mkdir "www"
-xcopy /e /i /h /y "%~dp0_meta_tmp\*" "www\" &gt;nul
+xcopy /e /i /h /y "%~dp0_meta_tmp\*" "www\" >nul
 
 set "ICON_TAG="
-if exist "icon.png" del /q "icon.png" &gt;nul 2&gt;&amp;1
-if exist "www\icon.png" copy /y "www\icon.png" "icon.png" &gt;nul
-if exist "icon.png" set "ICON_TAG=&lt;icon src="icon.png" /&gt;"
+if exist "icon.png" del /q "icon.png" >nul 2>&1
+if exist "www\icon.png" copy /y "www\icon.png" "icon.png" >nul
+if exist "icon.png" set "ICON_TAG=<icon src="icon.png" />"
 
 set "P1=www.w3"
 set "P2=schemas.android"
@@ -432,68 +438,75 @@ set "NS_AND=http://%P2%.com/apk/res/android"
 set "NS_CDV=http://%P3%.org/ns/1.0"
 
 (
-echo ^&lt;?xml version='1.0' encoding='utf-8'?^&gt;
-echo ^&lt;widget id="%APP_ID%" version="1.0.9" android-versionCode="%VER_CODE%" xmlns="!NS_W3!" xmlns:android="!NS_AND!" xmlns:cdv="!NS_CDV!"^&gt;
-echo     ^&lt;name^&gt;%APP_NAME%^&lt;/name^&gt;
-echo     ^&lt;description^&gt;Buildbox HTML5 %GAME_MODE%^&lt;/description^&gt;
-echo     ^&lt;author email="contato@%APP_ID%" href="https://apache.org"^&gt;Rubens^&lt;/author^&gt;
-echo     ^&lt;content src="index.html" /^&gt;
-echo     ^&lt;access origin="*" /^&gt;
-echo     ^&lt;allow-intent href="http://*/*" /^&gt;
-echo     ^&lt;allow-intent href="https://*/*" /^&gt;
-echo     ^&lt;preference name="Orientation" value="%APP_ORIENTATION%" /^&gt;
-echo     ^&lt;preference name="Fullscreen" value="true" /^&gt;
-echo     ^&lt;preference name="AndroidXEnabled" value="true" /^&gt;
-echo     ^&lt;preference name="android-compileSdkVersion" value="33" /^&gt;
-echo     ^&lt;preference name="android-targetSdkVersion" value="33" /^&gt;
-echo     ^&lt;preference name="GradlePluginKotlinEnabled" value="true" /^&gt;
-echo     ^&lt;preference name="AndroidInsecureFileModeEnabled" value="true" /^&gt;
-echo     ^&lt;preference name="AndroidWebViewEngine" value="CDVWebViewEngine" /^&gt;
-echo     ^&lt;platform name="android"^&gt;
-echo         ^&lt;config-file parent="/manifest/application" target="AndroidManifest.xml"^&gt;
-echo             ^&lt;meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="%ADMOB_APP_ID%" /^&gt;
-echo         ^&lt;/config-file^&gt;
+echo ^<?xml version='1.0' encoding='utf-8'?^>
+echo ^<widget id="%APP_ID%" version="1.0.9" android-versionCode="%VER_CODE%" xmlns="!NS_W3!" xmlns:android="!NS_AND!" xmlns:cdv="!NS_CDV!"^>
+echo     ^<name^>%APP_NAME%^</name^>
+echo     ^<description^>Buildbox HTML5 %GAME_MODE%^</description^>
+echo     ^<author email="contato@rubens.dev" href="https://apache.org"^>Rubens^</author^>
+echo     ^<content src="index.html" /^>
+echo     ^<access origin="*" /^>
+echo     ^<allow-intent href="http://*/*" /^>
+echo     ^<allow-intent href="https://*/*" /^>
+echo     ^<preference name="Orientation" value="%APP_ORIENTATION%" /^>
+echo     ^<preference name="Fullscreen" value="true" /^>
+echo     ^<preference name="AndroidXEnabled" value="true" /^>
+echo     ^<preference name="android-compileSdkVersion" value="33" /^>
+echo     ^<preference name="android-targetSdkVersion" value="33" /^>
+echo     ^<preference name="GradlePluginKotlinEnabled" value="true" /^>
+echo     ^<preference name="AndroidInsecureFileModeEnabled" value="true" /^>
+echo     ^<preference name="AndroidWebViewEngine" value="CDVWebViewEngine" /^>
+echo     ^<platform name="android"^>
+echo         ^<config-file parent="/manifest/application" target="AndroidManifest.xml"^>
+echo             ^<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="%ADMOB_APP_ID%" /^>
+echo         ^</config-file^>
 echo         !ICON_TAG!
-echo     ^&lt;/platform^&gt;
-echo ^&lt;/widget^&gt;
-) &gt; config.xml
+echo     ^</platform^>
+echo ^</widget^>
+) > config.xml
 
-call cordova prepare android --no-telemetry &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
-
-:: Garante que MainActivity.java exista na pasta do pacote %APP_ID%
 set "PKG_PATH=%APP_ID:.=\%"
 set "JAVA_DIR=platforms\android\app\src\main\java\%PKG_PATH%"
-if not exist "%JAVA_DIR%\MainActivity.java" (
-    if exist "platforms\android\app\src\main\java\com\rubens\baseapp" rmdir /s /q "platforms\android\app\src\main\java\com\rubens\baseapp"
-    mkdir "%JAVA_DIR%"
-    (
-        echo package %APP_ID%;
-        echo import android.os.Bundle;
-        echo import org.apache.cordova.*;
-        echo public class MainActivity extends CordovaActivity {
-        echo     @Override
-        echo     public void onCreate(Bundle savedInstanceState^) {
-        echo         super.onCreate(savedInstanceState^);
-        echo         loadUrl(launchUrl^);
-        echo     }
-        echo }
-    ) &gt; "%JAVA_DIR%\MainActivity.java"
+if exist "platforms\android\app\src\main\java\com\rubens\baseapp" rmdir /s /q "platforms\android\app\src\main\java\com\rubens\baseapp"
+if not exist "%JAVA_DIR%" mkdir "%JAVA_DIR%"
+(
+    echo package %APP_ID%;
+    echo import android.os.Bundle;
+    echo import org.apache.cordova.*;
+    echo public class MainActivity extends CordovaActivity {
+    echo     @Override
+    echo     public void onCreate(Bundle savedInstanceState^) {
+    echo         super.onCreate(savedInstanceState^);
+    echo         loadUrl(launchUrl^);
+    echo     }
+    echo }
+) > "%JAVA_DIR%\MainActivity.java"
+
+call cordova prepare android --no-telemetry >> "%LOG_FILE%" 2>&1
+
+if exist "icon.png" (
+    set "RES_DIR=platforms\android\app\src\main\res"
+    for /d %%D in ("!RES_DIR!\mipmap-*") do (
+        if exist "%%D\ic_launcher.png" copy /y "icon.png" "%%D\ic_launcher.png" >nul
+        if exist "%%D\ic_launcher_round.png" copy /y "icon.png" "%%D\ic_launcher_round.png" >nul
+        if exist "%%D\ic_launcher_foreground.png" copy /y "icon.png" "%%D\ic_launcher_foreground.png" >nul
+    )
+    if exist "!RES_DIR!\mipmap-anydpi-v26" rmdir /s /q "!RES_DIR!\mipmap-anydpi-v26"
 )
 
 echo.
 echo [4/5] Compilando APK Release...
 echo -------------------------------------------------------
-call cordova build android --release -- --packageType=apk &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
+call cordova build android --release -- --packageType=apk >> "%LOG_FILE%" 2>&1
 if %errorlevel% neq 0 (
-    echo ERRO no cordova build android &gt;&gt; "%LOG_FILE%"
+    echo ERRO no cordova build android >> "%LOG_FILE%"
     goto falha
 )
 
 set "RAW_APK="
-for /f "delims=" %%F in ('dir /b /s "platforms\android\app\build\outputs\apk\release\*.apk" 2^&gt;nul') do set "RAW_APK=%%F"
+for /f "delims=" %%F in ('dir /b /s "platforms\android\app\build\outputs\apk\release\*.apk" 2^>nul') do set "RAW_APK=%%F"
 
 if not defined RAW_APK (
-    echo ERRO: APK nao gerado! &gt;&gt; "%LOG_FILE%"
+    echo ERRO: APK nao gerado! >> "%LOG_FILE%"
     goto falha
 )
 
@@ -502,28 +515,28 @@ echo [5/5] Alinhando (zipalign) e Assinando (apksigner V1+V2+V3)...
 echo -------------------------------------------------------
 set "ZIPALIGN="
 set "APKSIGNER_JAR="
-for /f "delims=" %%F in ('dir /b /s "%ANDROID_HOME%\build-tools\zipalign.exe" 2^&gt;nul') do set "ZIPALIGN=%%F"
-for /f "delims=" %%F in ('dir /b /s "%ANDROID_HOME%\build-tools\apksigner.jar" 2^&gt;nul') do set "APKSIGNER_JAR=%%F"
+for /f "delims=" %%F in ('dir /b /s "%ANDROID_HOME%\build-tools\zipalign.exe" 2^>nul') do set "ZIPALIGN=%%F"
+for /f "delims=" %%F in ('dir /b /s "%ANDROID_HOME%\build-tools\apksigner.jar" 2^>nul') do set "APKSIGNER_JAR=%%F"
 
 if not defined ZIPALIGN goto falha
 if not defined APKSIGNER_JAR goto falha
 
-"!ZIPALIGN!" -p -f -v 4 "!RAW_APK!" "aligned_release.apk" &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
-java -jar "!APKSIGNER_JAR!" sign --ks "%KEYSTORE_FILE%" --ks-key-alias %KEY_ALIAS% --ks-pass pass:%KEY_PASS% --key-pass pass:%KEY_PASS% --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out "final_signed.apk" "aligned_release.apk" &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
-java -jar "!APKSIGNER_JAR!" verify --verbose "final_signed.apk" &gt;&gt; "%LOG_FILE%" 2&gt;&amp;1
+"!ZIPALIGN!" -p -f -v 4 "!RAW_APK!" "aligned_release.apk" >> "%LOG_FILE%" 2>&1
+java -jar "!APKSIGNER_JAR!" sign --ks "%KEYSTORE_FILE%" --ks-key-alias %KEY_ALIAS% --ks-pass pass:%KEY_PASS% --key-pass pass:%KEY_PASS% --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out "final_signed.apk" "aligned_release.apk" >> "%LOG_FILE%" 2>&1
+java -jar "!APKSIGNER_JAR!" verify --verbose "final_signed.apk" >> "%LOG_FILE%" 2>&1
 if %errorlevel% neq 0 goto falha
 
-copy /y "final_signed.apk" "%~dp0%APP_NAME%_GooglePlay.apk" &gt;nul
+set "OUT_APK=%~dp0%APP_NAME%_GooglePlay.apk"
+copy /y "final_signed.apk" "!OUT_APK!" >nul
 cd /d "%~dp0"
 if exist "_meta_tmp" rmdir /s /q "_meta_tmp"
 if exist "projeto_temp" rmdir /s /q "projeto_temp"
 
-echo SUCESSO TOTAL! APK pronto: %APP_NAME%_GooglePlay.apk &gt;&gt; "%LOG_FILE%"
+echo SUCESSO TOTAL! APK pronto: %APP_NAME%_GooglePlay.apk >> "%LOG_FILE%"
 echo.
 echo =======================================================
 echo    SUCESSO! APK GERADO: %APP_NAME%_GooglePlay.apk
-echo    Modo detectado: %GAME_MODE% ^| ID: %APP_ID%
-echo =======================================================
+echo    Modo: %GAME_MODE% ^| Orientacao: %APP_ORIENTATION% ^| ID: %APP_ID%
 echo =======================================================
 start notepad "%LOG_FILE%"
 goto fim
@@ -538,7 +551,7 @@ if exist "_meta_tmp" rmdir /s /q "_meta_tmp"
 start notepad "%LOG_FILE%"
 
 :fim
-pause</pre>
+pause</textarea>
         </div>
     </section>
 
@@ -678,9 +691,17 @@ pause</pre>
     </section>
 
     <section class="alert-box">
-        <h3>⚠️ Como usar o Gerador e Modo Offline</h3>
-        <ul>
-            <li><strong>Como compilar:</strong> Exporte seu jogo no Buildbox HTML5, renomeie/salve o pacote como <code>index.zip</code> na mesma pasta do <code>gerar_apk.bat</code> e execute o <code>.bat</code>.</li>
+        <h3>⚠ Como usar o Gerador, Desbloquear o .bat e Modo Offline</h3>
+<ul>
+  <li><b>🔓 Desbloquear o .bat (Se o Windows bloquear):</b> Arquivos <code>.bat</code> baixados pelo navegador recebem trava de segurança do Windows. Para liberar:
+    <ol style="margin-top:4px;margin-bottom:6px;">
+      <li>Na pasta onde salvou o <code>.bat</code>, clique na barra de endereço do Explorer, digite <code>powershell</code> e aperte <b>Enter</b>.</li>
+      <li>Cole e execute o comando abaixo (e depois dê duplo clique no <code>.bat</code>):<br>
+        <code style="display:inline-block;margin-top:4px;padding:4px 8px;background:#111;border:1px solid #444;color:#2ecc71;user-select:all;">Unblock-File -Path ".\APK_Compilar_HTML_Zip_com incon - v6.bat"</code>
+      </li>
+    </ol>
+  </li>
+  <li><b>Como compilar:</b> Exporte seu jogo no Buildbox HTML5, renomeie/salve o pacote como <code>index.zip</code> na mesma pasta do <code>APK_Compilar_HTML_Zip_com incon - v6.bat</code> e execute o <code>.bat</code>.</li>
             <li><strong>Na primeira execução:</strong> Mantenha o computador <strong>conectado à internet</strong> para que o script baixe o <code>cordova-android@10.1.2</code>, o plugin <code>admob-plus-cordova@1.28.0</code> e as dependências do Gradle ao criar a pasta <code>projeto_base_offline</code>.</li>
             <li><strong>Nas próximas execuções:</strong> Com a pasta <code>projeto_base_offline</code> já salva no mesmo diretório do <code>.bat</code>, todas as compilações seguintes ocorrerão <strong>100% offline</strong>.</li>
         </ul>
@@ -692,60 +713,44 @@ pause</pre>
 </div>
 
 <script>
-    function copySnippet(btn) {
-        const pre = btn.parentElement.nextElementSibling;
-        navigator.clipboard.writeText(pre.innerText).then(() => {
-            const original = btn.innerText;
-            btn.innerText = "Copiado!";
-            btn.style.backgroundColor = "#10b981";
-            btn.style.color = "#0f172a";
-            setTimeout(() => {
-                btn.innerText = original;
-                btn.style.backgroundColor = "";
-                btn.style.color = "";
-            }, 2000);
-        });
-    }
+  function getBatText() {
+    const el = document.getElementById("bat-script") || document.querySelector("textarea");
+    return el ? el.value : "";
+  }
 
-    function copyBat(btn) {
-        const pre = document.getElementById('bat-source');
-        navigator.clipboard.writeText(pre.innerText).then(() => {
-            const original = btn.innerText;
-            btn.innerText = "✓ Código Copiado!";
-            btn.style.backgroundColor = "#10b981";
-            btn.style.color = "#0f172a";
-            setTimeout(() => {
-                btn.innerText = original;
-                btn.style.backgroundColor = "";
-                btn.style.color = "";
-            }, 2000);
-        });
+  function copiarCodigo() {
+    const txt = getBatText();
+    if (!txt) return;
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(txt).then(() => alert("Código copiado com sucesso!"));
+    } else {
+      const el = document.getElementById("bat-script") || document.querySelector("textarea");
+      el.select();
+      document.execCommand("copy");
+      alert("Código copiado!");
     }
+  }
 
-    function downloadBat() {
-        const content = document.getElementById('bat-source').innerText;
-        const crlfContent = content.replace(/\r?\n/g, "\r\n");
-        const blob = new Blob([crlfContent], { type: 'application/octet-stream' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'gerar_apk.bat';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-    }
+  function baixarBat() {
+    const txt = getBatText();
+    if (!txt) return;
+    const blob = new Blob([txt.replace(/\r?\n/g, "\r\n")], { type: "application/octet-stream" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "APK_Compilar_HTML_Zip_com incon - v6.bat";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
 
-    function toggleDone(checkbox) {
-        const card = checkbox.closest('.card');
-        if (checkbox.checked) {
-            card.style.borderColor = '#10b981';
-            card.style.opacity = '0.85';
-        } else {
-            card.style.borderColor = '#334155';
-            card.style.opacity = '1';
-        }
+  document.querySelectorAll("button").forEach(btn => {
+    const label = btn.textContent.toLowerCase();
+    if (label.includes("copiar") && !label.includes("sdkmanager")) {
+      btn.onclick = copiarCodigo;
+    } else if (label.includes("baixar")) {
+      btn.onclick = baixarBat;
     }
+  });
 </script>
 
 </body>

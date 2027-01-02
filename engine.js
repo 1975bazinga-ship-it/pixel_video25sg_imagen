@@ -6207,6 +6207,10 @@ BB.buildStandaloneHTMLContent = function (packagedProject, target = "Mobile") {
 
   const title = BB.project.name || "Buildbox Game";
   const vp = BB.getViewportSize();
+  const isPortrait = (projCopy.orientation || "landscape") === "portrait";
+  const res1 = isPortrait ? { w: 450, h: 800, label: "450×800" } : { w: 800, h: 450, label: "800×450" };
+  const res2 = isPortrait ? { w: 720, h: 1280, label: "720×1280" } : { w: 1280, h: 720, label: "1280×720" };
+  const res3 = isPortrait ? { w: 1080, h: 1920, label: "1080×1920" } : { w: 1920, h: 1080, label: "1920×1080" };
 
   // Adiciona botão SHOP automaticamente no canto superior esquerdo do Main Menu exportado
   if (projCopy.uiScreens && projCopy.uiScreens.main_menu && !projCopy.uiScreens.main_menu.some(u => u.action === "open_shop")) {
@@ -6249,12 +6253,13 @@ BB.buildStandaloneHTMLContent = function (packagedProject, target = "Mobile") {
     projCopy.appIcon ? `<link rel="icon" type="image/png" href="${projCopy.appIcon}"><link rel="apple-touch-icon" href="${projCopy.appIcon}">` : '',
     isMobile
       ? `<style>*{box-sizing:border-box;user-select:none;-webkit-user-select:none}html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center;touch-action:none}canvas{background:#1b2631;width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;object-fit:${projCopy.screenAdjustment === "auto" ? "fill" : (projCopy.screenAdjustment === "fit_width" ? "cover" : "contain")};display:block}</style>`
-      : '<style>*{box-sizing:border-box;user-select:none}body{margin:0;background:#111;color:#fff;font-family:Arial,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh}canvas{background:#1b2631;border:2px solid #f39c12;box-shadow:0 0 25px rgba(0,0,0,.8);max-height:85vh;width:auto}p{color:#aaa;font-size:13px;margin-top:10px}</style>',
+      : `<style>*{box-sizing:border-box;user-select:none}body{margin:0;background:#111;color:#fff;font-family:Arial,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;overflow:hidden}#pc-bar{display:flex;align-items:center;gap:8px;background:#1e1e1e;border:1px solid #333;padding:6px 12px;border-radius:6px;margin-bottom:8px}#pc-bar b{color:#f39c12;font-size:13px;margin-right:6px}#pc-bar button{background:#2c2c2c;border:1px solid #444;color:#eee;padding:4px 9px;border-radius:4px;cursor:pointer;font-size:11px;font-weight:bold}#pc-bar button.active{background:#f39c12;color:#111;border-color:#f39c12}#pc-bar button.fs{background:#2980b9;border-color:#3498db}#game-stage{display:flex;align-items:center;justify-content:center;background:#000}#game-stage:fullscreen{width:100vw;height:100vh}#game-stage:fullscreen canvas{width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;border:none!important;object-fit:contain}canvas{background:#1b2631;border:2px solid #f39c12;box-shadow:0 0 25px rgba(0,0,0,.8);width:${vp.w}px;height:${vp.h}px;max-width:96vw;max-height:80vh;object-fit:contain;display:block}p{color:#aaa;font-size:12px;margin-top:8px}</style>`,
     '</head><body>',
-    `<canvas id="game-canvas" width="${vp.w}" height="${vp.h}"></canvas>`,
+    isMobile ? '' : `<div id="pc-bar"><b>${title}</b><button class="res active" onclick="setPCRes(${res1.w},${res1.h},this)">${res1.label}</button><button class="res" onclick="setPCRes(${res2.w},${res2.h},this)">${res2.label}</button><button class="res" onclick="setPCRes(${res3.w},${res3.h},this)">${res3.label}</button><button class="fs" onclick="togglePCFS()">⛶ Tela Cheia</button></div>`,
+    `<div id="game-stage"><canvas id="game-canvas" width="${vp.w}" height="${vp.h}"></canvas></div>`,
     isMobile
       ? ''
-      : `<p><b>${title}</b> • Setas/A-D: Mover | Shift: Correr | Espaço/W: Pular/Ação | Z: Atirar | R: Reiniciar</p>`,
+      : `<p>Setas/A-D: Mover | Shift: Correr | Espaço/W: Pular/Ação | Z: Atirar | R: Reiniciar | F11: Tela Cheia</p>`,
     '<div style="display:none">',
     `<input id="ctrl-left" value="${kLeft}">`,
     `<input id="ctrl-right" value="${kRight}">`,
@@ -6293,11 +6298,22 @@ BB.buildStandaloneHTMLContent = function (packagedProject, target = "Mobile") {
     '  };',
     '  window.addEventListener("pointerdown", unlockAudio);',
     '  window.addEventListener("touchstart", unlockAudio, { passive: true });',
+    '  window.setPCRes = function(w, h, btn) {',
+    '    if (gc) { gc.style.width = w + "px"; gc.style.height = h + "px"; }',
+    '    document.querySelectorAll("#pc-bar .res").forEach(b => b.classList.remove("active"));',
+    '    if (btn) btn.classList.add("active");',
+    '  };',
+    '  window.togglePCFS = function() {',
+    '    const st = document.getElementById("game-stage") || document.documentElement;',
+    '    if (!document.fullscreenElement) (st.requestFullscreen || st.webkitRequestFullscreen).call(st);',
+    '    else (document.exitFullscreen || document.webkitExitFullscreen).call(document);',
+    '  };',
     '  window.addEventListener("keydown", e => {',
     '    unlockAudio();',
     '    BBEngine.keys[e.code] = true;',
     '    if (e.key) BBEngine.keys[e.key.toUpperCase()] = true;',
     '    if (e.code === "KeyR") BBEngine.restart();',
+    '    if (e.code === "F11") { e.preventDefault(); window.togglePCFS(); }',
     '  });',
     '  window.addEventListener("keyup", e => {',
     '    BBEngine.keys[e.code] = false;',
